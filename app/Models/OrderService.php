@@ -1010,6 +1010,31 @@ class OrderService
     }
 
 
+    /**
+     * Hand a deleted order's job number back so it can be used again.
+     *
+     * `job_no` is unique across the whole table and a delete only sets `deleted_at`, so
+     * without this the number stays locked for ever — and a shop that writes its own
+     * numbers on the slip needs 2185 back the moment the order numbered 2185 is gone.
+     * The old number stays readable in the suffixed form, and the activity log keeps it
+     * whole, so nothing about the trail is lost.
+     *
+     * @param array<int,int> $orderIds
+     */
+    public static function releaseJobNo(array $orderIds): void
+    {
+        $ids = array_values(array_filter(array_map('intval', $orderIds)));
+        if (!$ids) {
+            return;
+        }
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        DB::run(
+            'UPDATE `' . tbl('orders') . "` SET job_no = CONCAT(LEFT(job_no, 28), '~del', id)
+             WHERE id IN ($marks) AND job_no NOT LIKE '%~del%'",
+            $ids
+        );
+    }
+
     public static function cancelOrder(int $orderId, string $reason, ?int $userId): array
     {
         $order = DB::get('SELECT * FROM `' . tbl('orders') . '` WHERE id = ?', [$orderId]);

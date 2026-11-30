@@ -91,6 +91,16 @@ $sortLink = function (string $key, string $label) use ($qs, $sort, $dir): string
       <i class="bi bi-printer"></i> Print selected</a>
     <a href="#" id="excelSelected" class="btn btn-sm btn-success">
       <i class="bi bi-file-earmark-spreadsheet"></i> Selected to Excel</a>
+    <?php if ($user['role_slug'] === 'super_admin'): ?>
+      <?php // Deleting in bulk is the one thing here that cannot be undone from a screen,
+      // so it is the Super Admin's alone and it says how many before it goes. ?>
+      <form method="post" action="<?= e(admin_url('orders/bulk-delete')) ?>" id="deleteSelectedForm" class="d-inline">
+        <?= Csrf::field() ?>
+        <input type="hidden" name="back" value="<?= e($backUrl) ?>">
+        <input type="hidden" name="ids" id="deleteSelectedIds">
+        <button class="btn btn-sm btn-danger"><i class="bi bi-trash"></i> Delete selected</button>
+      </form>
+    <?php endif; ?>
     <button type="button" id="clearSelected" class="btn btn-sm btn-outline-secondary">Clear</button>
   </div>
 </div>

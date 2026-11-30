@@ -132,6 +132,14 @@
       const qs = '?ids=' + ids.join(',');
       document.getElementById('printSelected').href = ordersTable.dataset.printUrl + qs;
       document.getElementById('excelSelected').href = ordersTable.dataset.excelUrl + qs;
+      // The delete form carries the same ids, and says how many before it asks.
+      const delIds = document.getElementById('deleteSelectedIds');
+      if (delIds) {
+        delIds.value = ids.join(',');
+        delIds.form.setAttribute('data-confirm',
+          'Delete ' + ids.length + ' selected ' + (ids.length === 1 ? 'order' : 'orders') +
+          '? They will be removed from every list.');
+      }
       all.forEach(b => b.closest('tr').classList.toggle('table-active', b.checked));
     };
 

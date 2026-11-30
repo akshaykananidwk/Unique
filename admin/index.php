@@ -50,6 +50,7 @@ $router->post('/orders', 'OrderController@store');
 $router->get('/orders/kanban', 'OrderController@kanban');
 $router->get('/orders/print', 'OrderController@printList');
 $router->get('/orders/export', 'OrderController@export');
+$router->post('/orders/bulk-delete', 'OrderController@bulkDelete');
 $router->get('/orders/{id}', 'OrderController@show');
 $router->get('/orders/{id}/edit', 'OrderController@edit');
 $router->post('/orders/{id}/update', 'OrderController@update');

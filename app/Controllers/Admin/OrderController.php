@@ -450,11 +450,10 @@ class OrderController extends Controller
             [$jobNo, (int)$order['id']]
         );
         if ($taken) {
-            throw new \RuntimeException(sprintf(
-                'Job number “%s” is already used by another order%s.',
-                $jobNo,
-                $taken['deleted_at'] ? ' (a deleted one — its number is still reserved)' : ''
-            ));
+            // A deleted order gives its number up, so anything still holding one is live.
+            throw new \RuntimeException(
+                'Job number “' . $jobNo . '” is already used by another order.'
+            );
         }
         Logger::activity('order', 'job_no', 'order', (int)$order['id'],
             'Job number ' . $order['job_no'] . ' → ' . $jobNo);
@@ -750,9 +749,66 @@ class OrderController extends Controller
         $order = $this->findOrder((int)$id);
         DB::update('orders', ['deleted_at' => now()], ['id' => (int)$id]);
         DB::run('UPDATE `' . tbl('payments') . '` SET deleted_at = ? WHERE order_id = ? AND deleted_at IS NULL', [now(), (int)$id]);
+        // The number goes back in the pot — the shop writes its own and reuses them.
+        OrderService::releaseJobNo([(int)$id]);
         Logger::activity('order', 'delete', 'order', (int)$id, 'Deleted order ' . $order['job_no'] . ' (soft)');
         flash('success', 'Order ' . $order['job_no'] . ' deleted.');
         redirect(admin_url('orders'));
+    }
+
+    /**
+     * Delete the ticked orders in one go.
+     *
+     * Same rules as deleting one: Super Admin only, and the row is marked deleted rather
+     * than wiped, so a mistaken sweep can still be undone in the database. Each one is
+     * logged by name, because "25 orders vanished" is not an answer anybody can work with
+     * later.
+     */
+    public function bulkDelete(): void
+    {
+        if ($this->user['role_slug'] !== 'super_admin') {
+            abort(403, 'Only the Super Admin can delete orders.');
+        }
+        Acl::require('order.delete');
+        $back = (string)($_POST['back'] ?? '') ?: admin_url('orders');
+
+        $ids = array_values(array_filter(array_map(
+            'intval',
+            preg_split('/[^0-9]+/', (string)($_POST['ids'] ?? '')) ?: []
+        )));
+        $ids = array_slice(array_unique($ids), 0, 500);
+        if (!$ids) {
+            flash('info', 'Nothing was ticked, so nothing was deleted.');
+            redirect($back);
+        }
+
+        $orders = DB::all(
+            'SELECT id, job_no FROM `' . tbl('orders') . '`
+             WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') AND deleted_at IS NULL',
+            $ids
+        );
+        if (!$orders) {
+            flash('info', 'Those orders are already gone.');
+            redirect($back);
+        }
+
+        $live = array_column($orders, 'id');
+        $marks = implode(',', array_fill(0, count($live), '?'));
+        DB::transaction(function () use ($live, $marks) {
+            $now = now();
+            DB::run('UPDATE `' . tbl('orders') . "` SET deleted_at = ? WHERE id IN ($marks)", [$now, ...$live]);
+            DB::run('UPDATE `' . tbl('payments') . "` SET deleted_at = ?
+                     WHERE order_id IN ($marks) AND deleted_at IS NULL", [$now, ...$live]);
+            OrderService::releaseJobNo($live);
+        });
+        foreach ($orders as $o) {
+            Logger::activity('order', 'delete', 'order', (int)$o['id'],
+                'Deleted order ' . $o['job_no'] . ' (soft, part of a bulk delete of ' . count($orders) . ')');
+        }
+
+        $n = count($orders);
+        flash('success', $n . ' ' . ($n === 1 ? 'order' : 'orders') . ' deleted.');
+        redirect($back);
     }
 
     public function confirmPublic(string $id): void

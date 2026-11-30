@@ -4,7 +4,9 @@
 
 <?php // Linking a number lives at the top because it is the thing that has to work first.
 // The QR comes from our own server, which holds the key — the page never sees it. ?>
-<div class="card mb-3 border-success-subtle" id="waConnectCard">
+<div class="card mb-3 border-success-subtle" id="waConnectCard"
+     data-provider="<?= e($settings['wa_provider']) ?>"
+     data-haskey="<?= $settings['wa_master_key'] !== '' ? '1' : '0' ?>">
   <div class="card-body">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
       <div>
@@ -17,7 +19,7 @@
       <div class="d-flex flex-wrap gap-2">
         <button type="button" class="btn btn-success btn-sm" id="waConnectBtn">
           <i class="bi bi-qr-code"></i> Connect / show QR</button>
-        <?php if ($settings['wa_session_id'] !== ''): ?>
+        <?php if ($settings['wa_device_id'] !== ''): ?>
           <form method="post" action="<?= e(admin_url('whatsapp/device/webhook')) ?>" class="d-inline">
             <?= Csrf::field() ?>
             <button class="btn btn-outline-secondary btn-sm" title="Tell the API where replies should come">
@@ -81,7 +83,8 @@
         <div class="col-md-8"><label class="form-label">API base</label>
           <input name="wa_api_base" class="form-control" value="<?= e($settings['wa_api_base']) ?>"></div>
         <div class="col-md-4"><label class="form-label">Linked device</label>
-          <input name="wa_session_id" class="form-control" value="<?= e($settings['wa_session_id']) ?>" readonly>
+          <input class="form-control" value="<?= e($settings['wa_device_id']) ?>" readonly
+                 placeholder="— none yet —">
           <div class="form-text">Filled in when you connect above.</div></div>
 
         <div class="col-12"><hr class="my-1"><div class="small text-muted">Old api.php — only used when it is picked above.</div></div>
@@ -89,6 +92,8 @@
           <input name="wa_api_url" class="form-control" value="<?= e($settings['wa_api_url']) ?>"></div>
         <div class="col-md-4"><label class="form-label">API Key <small class="text-muted">(stored encrypted)</small></label>
           <input name="wa_api_key" class="form-control" placeholder="<?= $settings['wa_api_key'] !== '' ? '••••••••  (saved — type to replace)' : 'Enter API key' ?>" autocomplete="off"></div>
+        <div class="col-md-4"><label class="form-label">Session ID / Device <small class="text-muted">(old api.php)</small></label>
+          <input name="wa_session_id" class="form-control" value="<?= e($settings['wa_session_id']) ?>"></div>
         <div class="col-12"><hr class="my-1"></div>
         <div class="col-md-4"><label class="form-label">Country Code</label>
           <input name="wa_country_code" class="form-control" value="<?= e($settings['wa_country_code']) ?>"></div>

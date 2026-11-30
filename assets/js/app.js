@@ -132,6 +132,18 @@
 
     // Say where things stand without being asked, so the page is never a mystery.
     (async () => {
+      // Nothing here works until v1 is the chosen API and a key is saved. Saying so is
+      // far more use than letting the API answer "no device with this session_id".
+      const card = document.getElementById('waConnectCard');
+      if (card.dataset.provider !== 'v1' || card.dataset.haskey !== '1') {
+        stateEl.textContent = 'Not switched on';
+        stateEl.className = 'fs-5 fw-semibold text-muted';
+        noteEl.textContent = card.dataset.haskey === '1'
+          ? 'Set "Which API" to Developer API v1 below and press Save Settings.'
+          : 'Paste the mk_… master key below, set "Which API" to Developer API v1, and save.';
+        waConnect.disabled = true;
+        return say('');
+      }
       const r = await ask('/whatsapp/device/status');
       if (!r || r.ok === false) {
         stateEl.textContent = 'Not set up';

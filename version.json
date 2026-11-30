@@ -1,12 +1,9 @@
 {
-    "version": "2.10.0",
+    "version": "2.10.1",
     "released_at": "2026-11-30",
     "changelog": [
-        "WhatsApp can now be linked from inside this system with a QR code. Settings → WhatsApp → Connect / show QR, scan with the shop phone, done — the bulk.akdwk.in panel never has to be opened.",
-        "Supports the Developer API v1: the master key is stored encrypted on the server and never reaches the browser. The page asks this site for the QR; this site asks the API.",
-        "Replies now arrive. A webhook address is registered automatically the moment the number connects, and incoming messages land in WhatsApp → Inbound, matched to the customer by their number and to the order by any job number in the message.",
-        "The old api.php still works exactly as before. A dropdown picks which one is used, so switching across — or back — is one choice and a save.",
-        "The status check now looks at whichever API is in use, so it stops asking a v1 shop for an api.php key it does not need.",
-        "Log out, remove the device, or re-register the reply address from the same screen."
+        "Fixed: \"No device with this session_id on your account\". The v1 device was being read from the same setting the old api.php uses, which holds a plain phone number — so a phone number was sent where a device id belongs. The v1 device now has its own box, filled in only by Connect.",
+        "Fixed: \"Could not set the reply address. Check that the site is reachable from the internet.\" That blamed the internet for what was really the wrong device id. The screen now passes on what the WhatsApp server actually said, and says plainly when no number is linked yet.",
+        "The Connect panel now checks which API is picked. With Old api.php selected it says so and asks you to switch, instead of calling v1 and showing its error."
     ]
 }

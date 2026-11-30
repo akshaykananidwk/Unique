@@ -21,6 +21,7 @@ class WhatsappController extends Controller
             'wa_api_url' => (string)Settings::get('wa_api_url', 'https://bulk.akdwk.in/api.php'),
             'wa_api_key' => (string)Settings::get('wa_api_key', ''),
             'wa_session_id' => (string)Settings::get('wa_session_id', ''),
+            'wa_device_id' => (string)Settings::get('wa_device_id', ''),
             'wa_country_code' => (string)Settings::get('wa_country_code', '91'),
             'wa_rate_limit_per_min' => (string)Settings::getInt('wa_rate_limit_per_min', 12),
             'wa_max_attempts' => (string)Settings::getInt('wa_max_attempts', 3),
@@ -127,7 +128,7 @@ class WhatsappController extends Controller
         if ($sid === '') {
             $this->json(['ok' => false, 'message' => 'The API did not return a device id.']);
         }
-        Settings::set('wa_session_id', $sid, 'whatsapp');
+        Settings::set('wa_device_id', $sid, 'whatsapp');
         Settings::set('wa_webhook_registered', '0', 'whatsapp');
         Logger::activity('whatsapp', 'device_create', null, null, 'WhatsApp device created: ' . $sid);
         $this->json(['ok' => true, 'session_id' => $sid]);
@@ -200,7 +201,7 @@ class WhatsappController extends Controller
         $sid = WaApi::sessionId();
         $r = WaApi::deviceDelete($sid);
         if ($r['ok']) {
-            Settings::set('wa_session_id', '', 'whatsapp');
+            Settings::set('wa_device_id', '', 'whatsapp');
             Settings::set('wa_webhook_registered', '0', 'whatsapp');
         }
         Logger::activity('whatsapp', 'device_delete', null, null, 'WhatsApp device removed: ' . $sid);
@@ -213,10 +214,17 @@ class WhatsappController extends Controller
     public function deviceWebhook(): void
     {
         Acl::require('whatsapp.settings');
-        $ok = $this->registerWebhook(WaApi::sessionId(), true);
-        flash($ok ? 'success' : 'danger', $ok
+        $sid = WaApi::sessionId();
+        if ($sid === '') {
+            flash('warning', 'No number is linked yet — press "Connect / show QR" and scan first.');
+            redirect(admin_url('whatsapp/settings'));
+        }
+        $r = WaApi::setWebhook($sid, WaApi::webhookUrl());
+        Settings::set('wa_webhook_registered', $r['ok'] ? '1' : '0', 'whatsapp');
+        // Pass on what the API said rather than guessing at the cause.
+        flash($r['ok'] ? 'success' : 'danger', $r['ok']
             ? 'Replies will now come to this website: ' . e(WaApi::webhookUrl())
-            : 'Could not set the reply address. Check that the site is reachable from the internet.');
+            : 'The WhatsApp server would not take the reply address — ' . e($r['error']));
         redirect(admin_url('whatsapp/settings'));
     }
 

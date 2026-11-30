@@ -15,7 +15,8 @@ namespace App\Core;
  *   wa_provider    "v1" to use this, anything else keeps the old api.php path
  *   wa_api_base    https://bulk.akdwk.in/api/v1/
  *   wa_master_key  mk_… — stored encrypted
- *   wa_session_id  the linked device this shop sends from
+ *   wa_device_id   the v1 device this shop sends from (NOT wa_session_id, which
+ *                  belongs to the old api.php and holds a plain phone number)
  */
 class WaApi
 {
@@ -39,9 +40,16 @@ class WaApi
         return rtrim($base !== '' ? $base : self::DEFAULT_BASE, '/') . '/';
     }
 
+    /**
+     * The linked v1 device.
+     *
+     * Kept apart from wa_session_id on purpose: the old api.php put a phone number in
+     * that one, and feeding a phone number to device_status.php only ever produces
+     * "No device with this session_id on your account".
+     */
     public static function sessionId(): string
     {
-        return trim((string)Settings::get('wa_session_id', ''));
+        return trim((string)Settings::get('wa_device_id', ''));
     }
 
     /**

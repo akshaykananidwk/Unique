@@ -1,10 +1,12 @@
 {
-    "version": "2.9.5",
+    "version": "2.10.0",
     "released_at": "2026-11-30",
     "changelog": [
-        "Customers can be deleted in bulk too. Tick boxes on every row, Select all in the toolbar, and a Delete button that says how many before it goes — the same way the Orders list works.",
-        "A customer with a job still running is never deleted. The sweep skips them and names them (\"3 customers deleted. 1 left alone — Busy Party still has orders running\"), so one live order does not stop the rest going.",
-        "Deleting a customer marks the row rather than wiping it, their past orders stay where they are, and each one is written to the activity log by name.",
-        "Row picking on Orders and Customers now runs on one piece of code, so shift-click, Select all and the running count behave identically on both."
+        "WhatsApp can now be linked from inside this system with a QR code. Settings → WhatsApp → Connect / show QR, scan with the shop phone, done — the bulk.akdwk.in panel never has to be opened.",
+        "Supports the Developer API v1: the master key is stored encrypted on the server and never reaches the browser. The page asks this site for the QR; this site asks the API.",
+        "Replies now arrive. A webhook address is registered automatically the moment the number connects, and incoming messages land in WhatsApp → Inbound, matched to the customer by their number and to the order by any job number in the message.",
+        "The old api.php still works exactly as before. A dropdown picks which one is used, so switching across — or back — is one choice and a save.",
+        "The status check now looks at whichever API is in use, so it stops asking a v1 shop for an api.php key it does not need.",
+        "Log out, remove the device, or re-register the reply address from the same screen."
     ]
 }

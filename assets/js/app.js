@@ -64,6 +64,89 @@
     else el.form.submit();
   });
 
+  // ---------------------------------------------------------- linking a WhatsApp number
+  // The page asks our own server for the QR; the server holds the master key. Polling
+  // stops the moment the phone has scanned, so this is not left running on the screen.
+  const waConnect = document.getElementById('waConnectBtn');
+  if (waConnect) {
+    const stateEl = document.getElementById('waLinkState');
+    const noteEl = document.getElementById('waLinkNote');
+    const msgEl = document.getElementById('waConnectMsg');
+    const wrap = document.getElementById('waQrWrap');
+    const img = document.getElementById('waQrImg');
+    let polling = false;
+
+    const say = (t, cls) => { msgEl.textContent = t; msgEl.className = 'small mt-2 ' + (cls || 'text-muted'); };
+    // A session that has timed out answers with a login page, not JSON. Catch that here
+    // rather than let the poll die without a word on screen.
+    const ask = async (path, options) => {
+      try { return await kpFetch(window.KP.adminUrl + path, options); }
+      catch (err) { return { ok: false, message: 'Lost the connection to this site — reload the page.' }; }
+    };
+    const linked = (number) => {
+      wrap.hidden = true;
+      polling = false;
+      stateEl.textContent = number ? 'Linked · +' + number : 'Linked';
+      stateEl.className = 'fs-5 fw-semibold text-success';
+      noteEl.textContent = 'This number sends every message from the shop.';
+      say('Connected. Replies will come to WhatsApp → Inbound.', 'text-success');
+    };
+
+    const poll = async () => {
+      if (!polling) return;
+      const r = await ask('/whatsapp/device/qr');
+      if (!r || r.ok === false) {
+        polling = false;
+        wrap.hidden = true;
+        return say((r && r.message) || 'Could not reach the WhatsApp server.', 'text-danger');
+      }
+      if (r.state === 'connected') return linked(r.number);
+      if (r.qr) {
+        img.src = r.qr;
+        wrap.hidden = false;
+        stateEl.textContent = 'Waiting for the scan';
+        stateEl.className = 'fs-5 fw-semibold';
+        say('Open WhatsApp → Linked devices → Link a device, then scan.');
+      } else {
+        say('Starting the number up…');
+      }
+      setTimeout(poll, 3000);
+    };
+
+    waConnect.addEventListener('click', async () => {
+      waConnect.disabled = true;
+      say('Starting…');
+      // A device already set up just shows its QR again; only a new shop creates one.
+      const status = await ask('/whatsapp/device/status');
+      if (status && status.ok && status.state === 'none') {
+        const made = await ask('/whatsapp/device/create', { method: 'POST' });
+        if (!made || made.ok === false) {
+          waConnect.disabled = false;
+          return say((made && made.message) || 'Could not create the device.', 'text-danger');
+        }
+      }
+      waConnect.disabled = false;
+      polling = true;
+      poll();
+    });
+
+    // Say where things stand without being asked, so the page is never a mystery.
+    (async () => {
+      const r = await ask('/whatsapp/device/status');
+      if (!r || r.ok === false) {
+        stateEl.textContent = 'Not set up';
+        stateEl.className = 'fs-5 fw-semibold text-muted';
+        return say((r && r.message) || '', 'text-danger');
+      }
+      if (r.state === 'connected') return linked(r.number);
+      stateEl.textContent = r.state === 'none' ? 'No number linked' : 'Not connected';
+      stateEl.className = 'fs-5 fw-semibold text-warning-emphasis';
+      say(r.state === 'none'
+        ? 'Press Connect and scan the QR with the shop phone.'
+        : 'The number is not connected — press Connect to scan again.');
+    })();
+  }
+
   // ---------------------------------------------------------------- global search
   const search = document.getElementById('globalSearch');
   const results = document.getElementById('globalSearchResults');

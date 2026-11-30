@@ -185,6 +185,19 @@ class Whatsapp
     /** Direct API call. @return array{ok:bool,response:string} */
     public static function sendNow(string $number, string $message, ?string $mediaUrl = null): array
     {
+        // The v1 API is a different shape entirely — key in a header, device in the body.
+        // The queue, the templates and the pacing above this line do not change.
+        if (WaApi::active()) {
+            if (WaApi::sessionId() === '') {
+                return ['ok' => false, 'response' => 'No WhatsApp number is linked yet. Settings → WhatsApp → Connect.'];
+            }
+            $r = WaApi::send($number, $message, $mediaUrl);
+            $note = $r['ok']
+                ? 'sent via API v1' . (isset($r['data']['ids'][0]) ? ' #' . $r['data']['ids'][0] : '')
+                : ($r['code'] !== '' ? $r['code'] . ': ' : '') . $r['error'];
+            return ['ok' => $r['ok'], 'response' => $note];
+        }
+
         $apiUrl = (string)Settings::get('wa_api_url', 'https://bulk.akdwk.in/api.php');
         $apiKey = (string)Settings::get('wa_api_key', '');
         $sessionId = (string)Settings::get('wa_session_id', '');
@@ -310,15 +323,34 @@ class Whatsapp
         $add('Master switch is ON', $enabled,
             $enabled ? 'WhatsApp sending is enabled.' : 'Turn on "Enable WhatsApp sending" above — nothing is queued or sent while it is off.');
 
-        $apiUrl = (string)Settings::get('wa_api_url', '');
-        $add('API URL is set', $apiUrl !== '', $apiUrl !== '' ? $apiUrl : 'Enter the API URL (default https://bulk.akdwk.in/api.php).');
+        // The two APIs need different things set, so check whichever one is in use —
+        // telling a v1 shop to fill in the old api.php key would be no help at all.
+        if (WaApi::active() || (string)Settings::get('wa_provider', 'legacy') === 'v1') {
+            $master = WaApi::key();
+            $add('Master key is saved', $master !== '',
+                $master !== '' ? 'Saved (encrypted).' : 'Paste the mk_… master key above and save.');
 
-        $key = (string)Settings::get('wa_api_key', '');
-        $add('API key is saved', $key !== '', $key !== '' ? 'Saved (encrypted).' : 'Enter and save the API key.');
+            $session = WaApi::sessionId();
+            $add('A WhatsApp number is linked', $session !== '',
+                $session !== '' ? 'Device ' . $session : 'Press "Connect / show QR" above and scan with the shop phone.');
 
-        $session = (string)Settings::get('wa_session_id', '');
-        $add('Session ID / device is set', $session !== '',
-            $session !== '' ? '' : 'Some accounts need the session/device id — set it if your provider requires it.', 'warning');
+            if ($session !== '') {
+                $hooked = (string)Settings::get('wa_webhook_registered', '0') === '1';
+                $add('Replies come back to this site', $hooked,
+                    $hooked ? WaApi::webhookUrl() : 'Press "Reply address" above. The site must be reachable from the internet.',
+                    'warning');
+            }
+        } else {
+            $apiUrl = (string)Settings::get('wa_api_url', '');
+            $add('API URL is set', $apiUrl !== '', $apiUrl !== '' ? $apiUrl : 'Enter the API URL (default https://bulk.akdwk.in/api.php).');
+
+            $key = (string)Settings::get('wa_api_key', '');
+            $add('API key is saved', $key !== '', $key !== '' ? 'Saved (encrypted).' : 'Enter and save the API key.');
+
+            $session = (string)Settings::get('wa_session_id', '');
+            $add('Session ID / device is set', $session !== '',
+                $session !== '' ? '' : 'Some accounts need the session/device id — set it if your provider requires it.', 'warning');
+        }
 
         $autoSend = self::autoSendEnabled();
         $add('Auto-send is ON (no cron needed)', $autoSend,

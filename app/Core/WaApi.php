@@ -1,0 +1,212 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Core;
+
+/**
+ * Client for the Krishna AI WhatsApp API (v1).
+ *
+ * The older api.php took a key and a number in the body and did nothing else. This one is
+ * a proper account: devices you create, a QR to link a phone, a send endpoint, and a
+ * webhook for replies. Everything here runs on the SERVER — the master key is never put
+ * on a page, because anyone could read it there.
+ *
+ * Settings used (all under the "whatsapp" group):
+ *   wa_provider    "v1" to use this, anything else keeps the old api.php path
+ *   wa_api_base    https://bulk.akdwk.in/api/v1/
+ *   wa_master_key  mk_… — stored encrypted
+ *   wa_session_id  the linked device this shop sends from
+ */
+class WaApi
+{
+    public const DEFAULT_BASE = 'https://bulk.akdwk.in/api/v1/';
+
+    /** Is this shop set up to use the v1 API? */
+    public static function active(): bool
+    {
+        return (string)Settings::get('wa_provider', 'legacy') === 'v1'
+            && self::key() !== '';
+    }
+
+    public static function key(): string
+    {
+        return trim((string)Settings::get('wa_master_key', ''));
+    }
+
+    public static function base(): string
+    {
+        $base = trim((string)Settings::get('wa_api_base', self::DEFAULT_BASE));
+        return rtrim($base !== '' ? $base : self::DEFAULT_BASE, '/') . '/';
+    }
+
+    public static function sessionId(): string
+    {
+        return trim((string)Settings::get('wa_session_id', ''));
+    }
+
+    /**
+     * One call to the API.
+     *
+     * Never throws: a dead network is an ordinary outcome for a shop on a village line,
+     * and every caller here has something sensible to show instead.
+     *
+     * @return array{ok:bool, data:array, error:string, code:string, http:int}
+     */
+    public static function call(string $file, array $data = [], string $method = 'GET'): array
+    {
+        $key = self::key();
+        if ($key === '') {
+            return self::fail('no_key', 'The WhatsApp master key is not set. Settings → WhatsApp.');
+        }
+        $url = self::base() . ltrim($file, '/');
+        if ($method === 'GET' && $data) {
+            $url .= '?' . http_build_query($data);
+        }
+        $ch = curl_init($url);
+        $opts = [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 45,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_HTTPHEADER => [
+                'Authorization: Bearer ' . $key,
+                'Content-Type: application/json',
+                'Accept: application/json',
+            ],
+        ];
+        if ($method === 'POST') {
+            $opts[CURLOPT_POST] = true;
+            $opts[CURLOPT_POSTFIELDS] = json_encode($data, JSON_UNESCAPED_UNICODE);
+        }
+        curl_setopt_array($ch, $opts);
+        $raw = curl_exec($ch);
+        $errno = curl_errno($ch);
+        $error = curl_error($ch);
+        $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($errno !== 0) {
+            return self::fail('unreachable', 'Could not reach the WhatsApp server: ' . $error);
+        }
+        $body = json_decode((string)$raw, true);
+        if (!is_array($body)) {
+            return self::fail('bad_answer', 'The WhatsApp server sent something unreadable (HTTP ' . $http . ').', $http);
+        }
+        if (($body['status'] ?? '') !== 'success') {
+            return [
+                'ok' => false,
+                'data' => is_array($body['data'] ?? null) ? $body['data'] : [],
+                'error' => (string)($body['message'] ?? 'The WhatsApp server refused that.'),
+                'code' => (string)($body['code'] ?? 'error'),
+                'http' => $http,
+            ];
+        }
+        return [
+            'ok' => true,
+            'data' => is_array($body['data'] ?? null) ? $body['data'] : [],
+            'error' => '',
+            'code' => '',
+            'http' => $http,
+        ];
+    }
+
+    private static function fail(string $code, string $message, int $http = 0): array
+    {
+        return ['ok' => false, 'data' => [], 'error' => $message, 'code' => $code, 'http' => $http];
+    }
+
+    // ------------------------------------------------------------------ account & devices
+
+    public static function account(): array
+    {
+        return self::call('account.php');
+    }
+
+    public static function devices(): array
+    {
+        return self::call('devices.php');
+    }
+
+    /** Make a new device slot. Its session_id is ours to keep — it is never reissued. */
+    public static function deviceCreate(): array
+    {
+        return self::call('device_create.php', [], 'POST');
+    }
+
+    /** The QR to put on screen. Ask again every three seconds until state is connected. */
+    public static function deviceQr(string $sessionId): array
+    {
+        return self::call('device_qr.php', ['session_id' => $sessionId]);
+    }
+
+    public static function deviceStatus(string $sessionId): array
+    {
+        return self::call('device_status.php', ['session_id' => $sessionId]);
+    }
+
+    /** An 8-character code, for linking on the same phone where no QR can be scanned. */
+    public static function devicePair(string $sessionId, string $phone): array
+    {
+        return self::call('device_pair.php', ['session_id' => $sessionId, 'phone' => $phone], 'POST');
+    }
+
+    public static function deviceLogout(string $sessionId): array
+    {
+        return self::call('device_logout.php', ['session_id' => $sessionId], 'POST');
+    }
+
+    public static function deviceDelete(string $sessionId): array
+    {
+        return self::call('device_delete.php', ['session_id' => $sessionId], 'POST');
+    }
+
+    /** Tell the API where to POST this number's incoming messages. */
+    public static function setWebhook(string $sessionId, string $url): array
+    {
+        return self::call('device_webhook.php', [
+            'session_id' => $sessionId,
+            'url' => $url,
+            'enabled' => $url !== '',
+        ], 'POST');
+    }
+
+    // ------------------------------------------------------------------------- messages
+
+    /**
+     * Send one message.
+     *
+     * `instant` asks the API to send it now and tell us what happened, rather than queueing
+     * it — which is what this shop wants, because our own queue is already doing the
+     * waiting and the pacing.
+     */
+    public static function send(string $to, string $text, ?string $mediaUrl = null, bool $instant = true): array
+    {
+        $payload = [
+            'session_id' => self::sessionId(),
+            'to' => $to,
+            'instant' => $instant,
+        ];
+        if ($text !== '') {
+            $payload['text'] = $text;
+        }
+        if ($mediaUrl) {
+            $payload['media_url'] = $mediaUrl;
+        }
+        return self::call('send.php', $payload, 'POST');
+    }
+
+    public static function messageStatus(int $id): array
+    {
+        return self::call('message_status.php', ['id' => $id]);
+    }
+
+    /** The address the API should post replies to, for this installation. */
+    public static function webhookUrl(): string
+    {
+        $secret = (string)Settings::get('wa_webhook_secret', '');
+        if ($secret === '') {
+            $secret = random_token(16);
+            Settings::set('wa_webhook_secret', $secret, 'whatsapp');
+        }
+        return rtrim(base_url(), '/') . '/wa-hook/' . $secret;
+    }
+}

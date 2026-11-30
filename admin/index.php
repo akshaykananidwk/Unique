@@ -138,6 +138,13 @@ $router->get('/whatsapp/settings', 'WhatsappController@settings');
 $router->post('/whatsapp/settings', 'WhatsappController@saveSettings');
 $router->post('/whatsapp/test', 'WhatsappController@testSend');
 $router->post('/whatsapp/process-now', 'WhatsappController@processNow');
+// Linking a number: the page calls these, they call the API, the key stays here.
+$router->post('/whatsapp/device/create', 'WhatsappController@deviceCreate');
+$router->get('/whatsapp/device/qr', 'WhatsappController@deviceQr');
+$router->get('/whatsapp/device/status', 'WhatsappController@deviceStatus');
+$router->post('/whatsapp/device/logout', 'WhatsappController@deviceLogout');
+$router->post('/whatsapp/device/delete', 'WhatsappController@deviceDelete');
+$router->post('/whatsapp/device/webhook', 'WhatsappController@deviceWebhook');
 $router->get('/whatsapp/templates', 'WhatsappController@templates');
 $router->post('/whatsapp/templates/{id}', 'WhatsappController@saveTemplate');
 $router->get('/whatsapp/logs', 'WhatsappController@logs');

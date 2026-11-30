@@ -37,6 +37,10 @@ $router->post('/checkout/verify-otp', 'CheckoutController@verifyOtp');
 $router->post('/checkout/resend-otp', 'CheckoutController@resendOtp');
 $router->get('/order-placed/{token}', 'CheckoutController@placed');
 
+// Where the WhatsApp API posts replies. The secret in the path is the only guard, so it
+// is compared with hash_equals and never logged.
+$router->post('/wa-hook/{secret}', 'WebhookController@whatsapp');
+
 $router->get('/track', 'TrackController@form');
 $router->post('/track', 'TrackController@lookup');
 

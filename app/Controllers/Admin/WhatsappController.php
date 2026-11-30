@@ -7,6 +7,7 @@ use App\Core\Acl;
 use App\Core\DB;
 use App\Core\Logger;
 use App\Core\Settings;
+use App\Core\WaApi;
 use App\Core\Whatsapp;
 
 class WhatsappController extends Controller
@@ -26,6 +27,10 @@ class WhatsappController extends Controller
             'wa_quiet_start' => (string)Settings::get('wa_quiet_start', ''),
             'wa_quiet_end' => (string)Settings::get('wa_quiet_end', ''),
             'wa_webhook_secret' => (string)Settings::get('wa_webhook_secret', ''),
+            'wa_provider' => (string)Settings::get('wa_provider', 'legacy'),
+            'wa_api_base' => (string)Settings::get('wa_api_base', WaApi::DEFAULT_BASE),
+            'wa_master_key' => (string)Settings::get('wa_master_key', ''),
+            'wa_webhook_registered' => (string)Settings::get('wa_webhook_registered', '0'),
         ];
         $diagnostics = Whatsapp::diagnostics();
         $this->render('whatsapp/settings', compact('settings', 'diagnostics'));
@@ -85,9 +90,154 @@ class WhatsappController extends Controller
         if (!empty($_POST['regenerate_secret'])) {
             Settings::set('wa_webhook_secret', random_token(16), 'whatsapp');
         }
+        // v1 API: a master key in a header and a device you link with a QR. The old
+        // api.php settings above stay put, so switching back is one dropdown.
+        Settings::set('wa_provider', ($_POST['wa_provider'] ?? '') === 'v1' ? 'v1' : 'legacy', 'whatsapp');
+        Settings::set('wa_api_base', trim((string)($_POST['wa_api_base'] ?? '')) ?: WaApi::DEFAULT_BASE, 'whatsapp');
+        $master = trim((string)($_POST['wa_master_key'] ?? ''));
+        if ($master !== '' && !str_starts_with($master, '••')) {
+            Settings::set('wa_master_key', $master, 'whatsapp', true);
+        }
         Logger::activity('whatsapp', 'settings', null, null, 'WhatsApp settings updated');
         flash('success', 'WhatsApp settings saved.');
         redirect(admin_url('whatsapp/settings'));
+    }
+
+    // ------------------------------------------------------------------ linking a number
+    // The page never sees the master key: it calls these, and these call the API.
+
+    /** JSON for the page's own fetch() calls. */
+    private function json(array $payload, int $status = 200): never
+    {
+        http_response_code($status);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode($payload, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    /** Make a device slot and remember it as the number this shop sends from. */
+    public function deviceCreate(): void
+    {
+        Acl::require('whatsapp.settings');
+        $r = WaApi::deviceCreate();
+        if (!$r['ok']) {
+            $this->json(['ok' => false, 'message' => $r['error']]);
+        }
+        $sid = (string)($r['data']['device']['session_id'] ?? '');
+        if ($sid === '') {
+            $this->json(['ok' => false, 'message' => 'The API did not return a device id.']);
+        }
+        Settings::set('wa_session_id', $sid, 'whatsapp');
+        Settings::set('wa_webhook_registered', '0', 'whatsapp');
+        Logger::activity('whatsapp', 'device_create', null, null, 'WhatsApp device created: ' . $sid);
+        $this->json(['ok' => true, 'session_id' => $sid]);
+    }
+
+    /**
+     * The QR, polled from the page every few seconds.
+     *
+     * The moment the phone finishes scanning, the webhook is registered — otherwise
+     * replies would arrive nowhere and somebody would have to remember this step.
+     */
+    public function deviceQr(): void
+    {
+        Acl::require('whatsapp.settings');
+        $sid = trim((string)($_GET['session_id'] ?? '')) ?: WaApi::sessionId();
+        if ($sid === '') {
+            $this->json(['ok' => false, 'message' => 'No device yet — press Connect first.']);
+        }
+        $r = WaApi::deviceQr($sid);
+        if (!$r['ok']) {
+            $this->json(['ok' => false, 'message' => $r['error'], 'code' => $r['code']]);
+        }
+        $state = (string)($r['data']['state'] ?? '');
+        $out = [
+            'ok' => true,
+            'state' => $state,
+            'qr' => (string)($r['data']['qr'] ?? ''),
+            'number' => (string)($r['data']['number'] ?? ''),
+        ];
+        if ($state === 'connected') {
+            $out['webhook'] = $this->registerWebhook($sid);
+            $out['number'] = $out['number'] ?: $this->linkedNumber($sid);
+        }
+        $this->json($out);
+    }
+
+    public function deviceStatus(): void
+    {
+        Acl::require('whatsapp.settings');
+        $sid = WaApi::sessionId();
+        if ($sid === '') {
+            $this->json(['ok' => true, 'state' => 'none']);
+        }
+        $r = WaApi::deviceStatus($sid);
+        if (!$r['ok']) {
+            $this->json(['ok' => false, 'message' => $r['error']]);
+        }
+        $d = $r['data']['device'] ?? [];
+        $this->json([
+            'ok' => true,
+            'state' => (string)($d['state'] ?? 'unknown'),
+            'status' => (string)($d['status'] ?? ''),
+            'number' => (string)($d['number'] ?? ''),
+        ]);
+    }
+
+    public function deviceLogout(): void
+    {
+        Acl::require('whatsapp.settings');
+        $r = WaApi::deviceLogout(WaApi::sessionId());
+        Logger::activity('whatsapp', 'device_logout', null, null, 'WhatsApp number logged out');
+        flash($r['ok'] ? 'success' : 'danger',
+            $r['ok'] ? 'Logged out. Scan again to link a number.' : e($r['error']));
+        redirect(admin_url('whatsapp/settings'));
+    }
+
+    public function deviceDelete(): void
+    {
+        Acl::require('whatsapp.settings');
+        $sid = WaApi::sessionId();
+        $r = WaApi::deviceDelete($sid);
+        if ($r['ok']) {
+            Settings::set('wa_session_id', '', 'whatsapp');
+            Settings::set('wa_webhook_registered', '0', 'whatsapp');
+        }
+        Logger::activity('whatsapp', 'device_delete', null, null, 'WhatsApp device removed: ' . $sid);
+        flash($r['ok'] ? 'success' : 'danger',
+            $r['ok'] ? 'Device removed. The slot is free again.' : e($r['error']));
+        redirect(admin_url('whatsapp/settings'));
+    }
+
+    /** Point the API at this installation, by hand from the settings page. */
+    public function deviceWebhook(): void
+    {
+        Acl::require('whatsapp.settings');
+        $ok = $this->registerWebhook(WaApi::sessionId(), true);
+        flash($ok ? 'success' : 'danger', $ok
+            ? 'Replies will now come to this website: ' . e(WaApi::webhookUrl())
+            : 'Could not set the reply address. Check that the site is reachable from the internet.');
+        redirect(admin_url('whatsapp/settings'));
+    }
+
+    /** Tell the API where replies go. Done once; `force` does it again. */
+    private function registerWebhook(string $sessionId, bool $force = false): bool
+    {
+        if ($sessionId === '') {
+            return false;
+        }
+        if (!$force && Settings::get('wa_webhook_registered', '0') === '1') {
+            return true;
+        }
+        $r = WaApi::setWebhook($sessionId, WaApi::webhookUrl());
+        Settings::set('wa_webhook_registered', $r['ok'] ? '1' : '0', 'whatsapp');
+        return $r['ok'];
+    }
+
+    private function linkedNumber(string $sessionId): string
+    {
+        $r = WaApi::deviceStatus($sessionId);
+        return $r['ok'] ? (string)($r['data']['device']['number'] ?? '') : '';
     }
 
     public function testSend(): void

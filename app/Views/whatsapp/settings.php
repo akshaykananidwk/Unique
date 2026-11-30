@@ -1,6 +1,58 @@
 <?php use App\Core\Csrf; use App\Core\View; $title = 'WhatsApp Settings'; ?>
 <h4 class="mb-3">WhatsApp</h4>
 <?= View::partial('whatsapp/_nav', ['waActive' => 'settings']) ?>
+
+<?php // Linking a number lives at the top because it is the thing that has to work first.
+// The QR comes from our own server, which holds the key — the page never sees it. ?>
+<div class="card mb-3 border-success-subtle" id="waConnectCard">
+  <div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+      <div>
+        <h6 class="text-uppercase text-muted small mb-1">Connect WhatsApp</h6>
+        <div id="waLinkState" class="fs-5 fw-semibold">Checking…</div>
+        <div id="waLinkNote" class="small text-muted">
+          Scan once from the phone whose number the shop sends from.
+        </div>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-success btn-sm" id="waConnectBtn">
+          <i class="bi bi-qr-code"></i> Connect / show QR</button>
+        <?php if ($settings['wa_session_id'] !== ''): ?>
+          <form method="post" action="<?= e(admin_url('whatsapp/device/webhook')) ?>" class="d-inline">
+            <?= Csrf::field() ?>
+            <button class="btn btn-outline-secondary btn-sm" title="Tell the API where replies should come">
+              <i class="bi bi-arrow-repeat"></i> Reply address</button>
+          </form>
+          <form method="post" action="<?= e(admin_url('whatsapp/device/logout')) ?>" class="d-inline"
+                data-confirm="Log this number out of WhatsApp? You can scan again afterwards.">
+            <?= Csrf::field() ?><button class="btn btn-outline-warning btn-sm">Log out</button>
+          </form>
+          <form method="post" action="<?= e(admin_url('whatsapp/device/delete')) ?>" class="d-inline"
+                data-confirm="Remove this device completely and free the slot?">
+            <?= Csrf::field() ?><button class="btn btn-outline-danger btn-sm">Remove</button>
+          </form>
+        <?php endif; ?>
+      </div>
+    </div>
+
+    <div class="row g-3 mt-1 align-items-center" id="waQrWrap" hidden>
+      <div class="col-auto">
+        <img id="waQrImg" alt="WhatsApp QR code" width="240" height="240"
+             style="border:1px solid var(--bs-border-color);border-radius:.5rem;background:#fff">
+      </div>
+      <div class="col">
+        <ol class="small mb-0 ps-3">
+          <li>ફોનમાં WhatsApp ખોલો</li>
+          <li><strong>Linked devices</strong> → <strong>Link a device</strong></li>
+          <li>આ QR સ્કેન કરો</li>
+        </ol>
+        <div class="form-text mt-2">The code changes about once a minute — the picture refreshes on its own.</div>
+      </div>
+    </div>
+    <div id="waConnectMsg" class="small mt-2"></div>
+  </div>
+</div>
+
 <div class="row g-3">
   <div class="col-lg-7">
     <form method="post" action="<?= e(admin_url('whatsapp/settings')) ?>">
@@ -15,12 +67,29 @@
           <label class="form-check-label fw-semibold" for="waauto">Send messages immediately (recommended — no cron needed)</label>
           <div class="form-text ms-1">When on, every message goes out right after the action — you never press “Send pending now”. Leave it on unless you specifically want cron-only sending.</div>
         </div>
+        <div class="col-12"><hr class="my-1"></div>
+        <div class="col-md-4"><label class="form-label">Which API</label>
+          <select name="wa_provider" class="form-select" id="waProvider">
+            <option value="v1" <?= $settings['wa_provider'] === 'v1' ? 'selected' : '' ?>>Developer API v1 (QR linking)</option>
+            <option value="legacy" <?= $settings['wa_provider'] !== 'v1' ? 'selected' : '' ?>>Old api.php</option>
+          </select>
+          <div class="form-text">v1 links the number here with a QR and brings replies back.</div></div>
+        <div class="col-md-8"><label class="form-label">Master key <small class="text-muted">(mk_… — stored encrypted)</small></label>
+          <input name="wa_master_key" class="form-control" autocomplete="off"
+                 placeholder="<?= $settings['wa_master_key'] !== '' ? '••••••••  (saved — type to replace)' : 'mk_…' ?>">
+          <div class="form-text">Panel → Developer API → Generate master API key. Shown once, so save it there too.</div></div>
+        <div class="col-md-8"><label class="form-label">API base</label>
+          <input name="wa_api_base" class="form-control" value="<?= e($settings['wa_api_base']) ?>"></div>
+        <div class="col-md-4"><label class="form-label">Linked device</label>
+          <input name="wa_session_id" class="form-control" value="<?= e($settings['wa_session_id']) ?>" readonly>
+          <div class="form-text">Filled in when you connect above.</div></div>
+
+        <div class="col-12"><hr class="my-1"><div class="small text-muted">Old api.php — only used when it is picked above.</div></div>
         <div class="col-md-8"><label class="form-label">API URL</label>
           <input name="wa_api_url" class="form-control" value="<?= e($settings['wa_api_url']) ?>"></div>
-        <div class="col-md-4"><label class="form-label">Session ID / Device</label>
-          <input name="wa_session_id" class="form-control" value="<?= e($settings['wa_session_id']) ?>"></div>
-        <div class="col-md-8"><label class="form-label">API Key <small class="text-muted">(stored encrypted)</small></label>
+        <div class="col-md-4"><label class="form-label">API Key <small class="text-muted">(stored encrypted)</small></label>
           <input name="wa_api_key" class="form-control" placeholder="<?= $settings['wa_api_key'] !== '' ? '••••••••  (saved — type to replace)' : 'Enter API key' ?>" autocomplete="off"></div>
+        <div class="col-12"><hr class="my-1"></div>
         <div class="col-md-4"><label class="form-label">Country Code</label>
           <input name="wa_country_code" class="form-control" value="<?= e($settings['wa_country_code']) ?>"></div>
         <div class="col-md-4"><label class="form-label">Rate limit (msgs/minute)</label>
@@ -36,8 +105,16 @@
           </div>
           <div class="form-text">Messages inside this window queue until it ends.</div></div>
         <div class="col-12">
-          <label class="form-label">Inbound webhook URL <small class="text-muted">(paste in the bulk.akdwk.in panel)</small></label>
-          <input class="form-control" readonly value="<?= e(base_url('api/webhook_inbound.php') . ($settings['wa_webhook_secret'] !== '' ? '?secret=' . $settings['wa_webhook_secret'] : ' — save with “regenerate secret” first')) ?>">
+          <label class="form-label">Reply address
+            <small class="text-muted">(set for you when the number connects)</small>
+            <?php if ($settings['wa_webhook_registered'] === '1'): ?>
+              <span class="badge bg-success">registered</span>
+            <?php endif; ?>
+          </label>
+          <input class="form-control" readonly value="<?= e($settings['wa_webhook_secret'] !== ''
+              ? base_url('wa-hook/' . $settings['wa_webhook_secret'])
+              : 'Tick “regenerate webhook secret” and save to create one.') ?>">
+          <div class="form-text">Replies land in WhatsApp → Inbound. Regenerating the secret changes this address — press “Reply address” above afterwards.</div>
           <div class="form-check mt-1">
             <input class="form-check-input" type="checkbox" name="regenerate_secret" value="1" id="regen">
             <label class="form-check-label" for="regen">Regenerate webhook secret on save</label>

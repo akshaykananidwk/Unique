@@ -147,6 +147,71 @@ class CustomerController extends Controller
         redirect(admin_url('customers'));
     }
 
+    /**
+     * Delete the ticked customers in one go.
+     *
+     * The single-customer rule holds here: anybody with a job still running is left alone.
+     * Those are skipped and named rather than failing the whole sweep, so one live order
+     * does not stop the other twenty-four going. Deleting marks the row; the customer's
+     * past orders stay exactly where they are.
+     */
+    public function bulkDelete(): void
+    {
+        Acl::require('customer.delete');
+        $back = (string)($_POST['back'] ?? '') ?: admin_url('customers');
+
+        $ids = array_values(array_filter(array_map(
+            'intval',
+            preg_split('/[^0-9]+/', (string)($_POST['ids'] ?? '')) ?: []
+        )));
+        $ids = array_slice(array_unique($ids), 0, 500);
+        if (!$ids) {
+            flash('info', 'Nothing was ticked, so nothing was deleted.');
+            redirect($back);
+        }
+
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $rows = DB::all(
+            'SELECT c.id, c.name,
+                    (SELECT COUNT(*) FROM `' . tbl('orders') . "` o
+                      WHERE o.customer_id = c.id AND o.deleted_at IS NULL
+                        AND o.status NOT IN ('completed','cancelled')) AS open_orders
+             FROM `" . tbl('customers') . "` c
+             WHERE c.id IN ($marks) AND c.deleted_at IS NULL",
+            $ids
+        );
+        if (!$rows) {
+            flash('info', 'Those customers are already gone.');
+            redirect($back);
+        }
+
+        $deletable = array_values(array_filter($rows, fn($r) => (int)$r['open_orders'] === 0));
+        $busy = array_values(array_filter($rows, fn($r) => (int)$r['open_orders'] > 0));
+
+        if ($deletable) {
+            $live = array_column($deletable, 'id');
+            $m = implode(',', array_fill(0, count($live), '?'));
+            DB::run('UPDATE `' . tbl('customers') . "` SET deleted_at = ? WHERE id IN ($m)", [now(), ...$live]);
+            foreach ($deletable as $r) {
+                Logger::activity('customer', 'delete', 'customer', (int)$r['id'],
+                    'Customer ' . $r['name'] . ' deleted (soft, part of a bulk delete of ' . count($deletable) . ')');
+            }
+        }
+
+        $done = count($deletable);
+        $msg = $done
+            ? $done . ' ' . ($done === 1 ? 'customer' : 'customers') . ' deleted.'
+            : 'Nothing was deleted.';
+        if ($busy) {
+            $names = array_map(fn($r) => $r['name'], array_slice($busy, 0, 5));
+            $msg .= ' ' . count($busy) . ' left alone — ' . implode(', ', $names)
+                . (count($busy) > 5 ? ' and ' . (count($busy) - 5) . ' more' : '')
+                . ' still ' . (count($busy) === 1 ? 'has' : 'have') . ' orders running.';
+        }
+        flash($done ? 'success' : 'warning', e($msg));
+        redirect($back);
+    }
+
     private function validated(): array
     {
         $phone = local_phone((string)($_POST['phone'] ?? ''));

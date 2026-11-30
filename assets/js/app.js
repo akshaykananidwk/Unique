@@ -104,16 +104,28 @@
     field.blur();
   });
 
-  // ---------------------------------------------------------------- picking rows on Orders
-  // Tick the rows you want and the Print and Excel buttons carry exactly those, as ?ids=…
-  // Nothing is ticked to begin with, so the plain buttons still take the whole filter.
-  const ordersTable = document.getElementById('ordersTable');
-  if (ordersTable) {
-    const bar = document.getElementById('orderSelectBar');
-    const countEl = document.getElementById('orderSelectCount');
-    const headBox = document.getElementById('orderSelectAll');
-    const allBtn = document.getElementById('orderSelectAllBtn');
-    const boxes = () => Array.from(ordersTable.querySelectorAll('.kp-order-pick'));
+  // ------------------------------------------------------------- picking rows in a list
+  // One piece of code for every list that lets you tick rows: Orders and Customers today.
+  // The markup says which ids belong where; nothing here knows what a row is.
+  //
+  //   <table id="…" data-print-url data-excel-url>  the list, links to fill (both optional)
+  //   .kp-row-pick                                  a checkbox per row, value = the id
+  //   #…SelectBar #…SelectCount                     the bar and its running count
+  //   #…SelectAll #…SelectAllBtn #…Clear            tick-all in the heading, in the toolbar, clear
+  //   #…DeleteIds                                   hidden field on the delete form
+  function wireRowPicking(cfg) {
+    const table = document.getElementById(cfg.table);
+    if (!table) return;
+    const bar = document.getElementById(cfg.bar);
+    const countEl = document.getElementById(cfg.count);
+    if (!bar || !countEl) return;
+    const headBox = document.getElementById(cfg.head);
+    const allBtn = document.getElementById(cfg.allBtn);
+    const clearBtn = document.getElementById(cfg.clear);
+    const printLink = cfg.print ? document.getElementById(cfg.print) : null;
+    const excelLink = cfg.excel ? document.getElementById(cfg.excel) : null;
+    const delIds = cfg.deleteIds ? document.getElementById(cfg.deleteIds) : null;
+    const boxes = () => Array.from(table.querySelectorAll('.kp-row-pick'));
 
     const paint = () => {
       const all = boxes();
@@ -130,15 +142,14 @@
           : '<i class="bi bi-check2-square"></i> Select all';
       }
       const qs = '?ids=' + ids.join(',');
-      document.getElementById('printSelected').href = ordersTable.dataset.printUrl + qs;
-      document.getElementById('excelSelected').href = ordersTable.dataset.excelUrl + qs;
+      if (printLink) printLink.href = table.dataset.printUrl + qs;
+      if (excelLink) excelLink.href = table.dataset.excelUrl + qs;
       // The delete form carries the same ids, and says how many before it asks.
-      const delIds = document.getElementById('deleteSelectedIds');
       if (delIds) {
         delIds.value = ids.join(',');
         delIds.form.setAttribute('data-confirm',
-          'Delete ' + ids.length + ' selected ' + (ids.length === 1 ? 'order' : 'orders') +
-          '? They will be removed from every list.');
+          'Delete ' + ids.length + ' selected ' + (ids.length === 1 ? cfg.noun : cfg.nounPlural) +
+          '? ' + cfg.warning);
       }
       all.forEach(b => b.closest('tr').classList.toggle('table-active', b.checked));
     };
@@ -146,11 +157,12 @@
     const setAll = on => { boxes().forEach(b => { b.checked = on; }); paint(); };
     if (headBox) headBox.addEventListener('change', () => setAll(headBox.checked));
     if (allBtn) allBtn.addEventListener('click', () => setAll(boxes().some(b => !b.checked)));
+    if (clearBtn) clearBtn.addEventListener('click', () => setAll(false));
 
     // Shift-click ticks a whole run of rows, the way a spreadsheet does.
     let lastIndex = null;
-    ordersTable.addEventListener('click', e => {
-      const box = e.target.closest('.kp-order-pick');
+    table.addEventListener('click', e => {
+      const box = e.target.closest('.kp-row-pick');
       if (!box) return;
       const list = boxes();
       const i = list.indexOf(box);
@@ -161,11 +173,23 @@
       lastIndex = i;
       paint();
     });
-
-    const clearBtn = document.getElementById('clearSelected');
-    if (clearBtn) clearBtn.addEventListener('click', () => setAll(false));
     paint();
   }
+
+  wireRowPicking({
+    table: 'ordersTable', bar: 'orderSelectBar', count: 'orderSelectCount',
+    head: 'orderSelectAll', allBtn: 'orderSelectAllBtn', clear: 'clearSelected',
+    print: 'printSelected', excel: 'excelSelected', deleteIds: 'deleteSelectedIds',
+    noun: 'order', nounPlural: 'orders', warning: 'They will be removed from every list.'
+  });
+
+  wireRowPicking({
+    table: 'customersTable', bar: 'custSelectBar', count: 'custSelectCount',
+    head: 'custSelectAll', allBtn: 'custSelectAllBtn', clear: 'custClearSelected',
+    deleteIds: 'custDeleteIds',
+    noun: 'customer', nounPlural: 'customers',
+    warning: 'Anyone with an order still running will be left alone.'
+  });
 
   // ---------------------------------------------------------------- order create / edit page
   const orderForm = document.getElementById('orderCreateForm') || document.getElementById('orderEditForm');

@@ -127,7 +127,7 @@ $sortLink = function (string $key, string $label) use ($qs, $sort, $dir): string
       $overdue = Status::isOverdue($o['due_date'], (string)$o['status']); ?>
     <tr class="<?= $overdue ? 'row-overdue' : e(priority_class($o['priority'])) ?>">
       <td data-label="Select" class="kp-pick">
-        <input type="checkbox" class="form-check-input kp-order-pick" value="<?= (int)$o['id'] ?>"
+        <input type="checkbox" class="form-check-input kp-row-pick" value="<?= (int)$o['id'] ?>"
                aria-label="Select <?= e($o['job_no']) ?>">
       </td>
       <?php // The customer is what the shop actually looks for, so that is the link, with the

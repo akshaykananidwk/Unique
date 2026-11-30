@@ -1,9 +1,10 @@
 {
-    "version": "2.9.4",
+    "version": "2.9.5",
     "released_at": "2026-11-30",
     "changelog": [
-        "Delete selected: tick the orders you want gone and a red Delete button appears beside Print and Excel. It says how many before it goes. Super Admin only, as single deletion already was.",
-        "A deleted order no longer keeps its job number. Delete the order numbered 2185 and 2185 is free to type again straight away — on a new order or on an existing one. Numbers locked by orders deleted earlier are released by this update.",
-        "Deleting still marks the row rather than wiping it, payments on those orders are cancelled with them, and every order is written to the activity log by name — so a bulk sweep can still be traced and undone in the database."
+        "Customers can be deleted in bulk too. Tick boxes on every row, Select all in the toolbar, and a Delete button that says how many before it goes — the same way the Orders list works.",
+        "A customer with a job still running is never deleted. The sweep skips them and names them (\"3 customers deleted. 1 left alone — Busy Party still has orders running\"), so one live order does not stop the rest going.",
+        "Deleting a customer marks the row rather than wiping it, their past orders stay where they are, and each one is written to the activity log by name.",
+        "Row picking on Orders and Customers now runs on one piece of code, so shift-click, Select all and the running count behave identically on both."
     ]
 }

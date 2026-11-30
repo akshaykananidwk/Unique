@@ -68,6 +68,7 @@ $router->post('/orders/{id}/job-no', 'OrderController@setJobNo');
 // Customers
 $router->get('/customers', 'CustomerController@index');
 $router->get('/customers/create', 'CustomerController@create');
+$router->post('/customers/bulk-delete', 'CustomerController@bulkDelete');
 $router->post('/customers', 'CustomerController@store');
 $router->get('/customers/{id}', 'CustomerController@show');
 $router->get('/customers/{id}/edit', 'CustomerController@edit');

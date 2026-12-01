@@ -6,6 +6,7 @@ namespace App\Controllers\Site;
 use App\Core\Csrf;
 use App\Core\DB;
 use App\Core\Settings;
+use App\Core\Seo;
 use App\Core\View;
 use App\Core\Whatsapp;
 use App\Models\Status;
@@ -14,6 +15,11 @@ class TrackController
 {
     public function form(): void
     {
+        Seo::set([
+            'title' => 'Track Your Order',
+            'description' => 'Enter your job number to see where your printing job has '
+                . 'reached — design, printing, finishing or ready for collection.',
+        ]);
         View::render('track/form', [], 'layouts/public');
     }
 
@@ -25,6 +31,7 @@ class TrackController
             $this->renderMyOrders((string)$phone);
             return;
         }
+        Seo::set(['title' => 'My Orders', 'noindex' => true]);
         View::render('track/my_orders_form', [], 'layouts/public');
     }
 
@@ -32,6 +39,11 @@ class TrackController
     public function myOrders(): void
     {
         Csrf::check();
+        $guard = \App\Core\Captcha::check();
+        if (!$guard['ok']) {
+            flash('danger', $guard['error']);
+            redirect(base_url('my-orders'));
+        }
         $phone = local_phone((string)($_POST['phone'] ?? ''));
         if (!$phone) {
             flash('danger', 'Please enter a valid 10-digit mobile number.');
@@ -122,6 +134,7 @@ class TrackController
             $o['is_overdue'] = Status::isOverdue($o['due_date'], (string)$o['status']);
         }
         unset($o);
+        Seo::set(['title' => 'My Orders', 'noindex' => true]);
         View::render('track/my_orders', compact('customer', 'orders'), 'layouts/public');
     }
 
@@ -129,6 +142,11 @@ class TrackController
     public function lookup(): void
     {
         Csrf::check();
+        $guard = \App\Core\Captcha::check();
+        if (!$guard['ok']) {
+            flash('danger', $guard['error']);
+            redirect(base_url('track'));
+        }
         $jobNo = strtoupper(trim((string)($_POST['job_no'] ?? '')));
         $phone = local_phone((string)($_POST['phone'] ?? ''));
         if ($jobNo === '' || !$phone) {
@@ -174,6 +192,7 @@ class TrackController
              FROM `' . tbl('order_items') . '` oi WHERE oi.order_id = ? ORDER BY oi.sort_order',
             [(int)$order['id']]
         );
+        Seo::set(['title' => 'Order Status', 'noindex' => true]);
         View::render('track/timeline', compact('order', 'customer', 'branch', 'items'), 'layouts/public');
     }
 

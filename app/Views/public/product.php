@@ -5,7 +5,7 @@
     <div class="col-md-5">
       <div class="prod-thumb rounded-4" style="aspect-ratio:1/1">
         <?php if ($item['image']): ?>
-          <img src="<?= e(upload_url($item['image'])) ?>" alt="<?= e($item['name']) ?>">
+          <img src="<?= e(upload_url($item['image'])) ?>" alt="<?= e($item['name']) ?>" fetchpriority="high" decoding="async">
         <?php else: ?>
           <i class="bi bi-<?= e(category_icon(['name' => $item['category_name']])) ?>" style="font-size:4rem"></i>
         <?php endif; ?>

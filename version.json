@@ -1,9 +1,18 @@
 {
-    "version": "2.10.1",
-    "released_at": "2026-11-30",
+    "version": "2.11.0",
+    "released_at": "2026-12-01",
     "changelog": [
-        "Fixed: \"No device with this session_id on your account\". The v1 device was being read from the same setting the old api.php uses, which holds a plain phone number — so a phone number was sent where a device id belongs. The v1 device now has its own box, filled in only by Connect.",
-        "Fixed: \"Could not set the reply address. Check that the site is reachable from the internet.\" That blamed the internet for what was really the wrong device id. The screen now passes on what the WhatsApp server actually said, and says plainly when no number is linked yet.",
-        "The Connect panel now checks which API is picked. With Old api.php selected it says so and asks you to switch, instead of calling v1 and showing its error."
+        "The public site is ready to be launched. Every page now carries a proper title, description, canonical address and share image, and tells Google about the shop — its address, phone and opening hours — so it can appear in a local search.",
+        "New: a Privacy Policy and a Terms & Conditions page, both linked from the footer of every page.",
+        "New: robots.txt and sitemap.xml, built from the catalogue itself, so Google is told about every product page and kept away from carts, tracking links and the admin.",
+        "New: Google Analytics and Search Console can be set up in Settings. Analytics only runs after the visitor presses Accept on the cookie banner; press Decline and the script is never loaded at all.",
+        "New: spam protection on the public forms — a hidden trap field and a timer, always on, plus optional Cloudflare Turnstile or Google reCAPTCHA.",
+        "New: forms now check a mobile number as it is typed, using exactly the same rule the server uses.",
+        "The site now insists on HTTPS, compresses what it sends (about three quarters smaller) and lets browsers keep pictures and styles. On a slow 4G connection the home page now shows its main content in 0.8 seconds instead of 2.6.",
+        "Pictures uploaded for the catalogue are shrunk and converted to WebP — a three megabyte phone photo becomes about a hundred kilobytes.",
+        "Fixed: on a phone, the product page hung twelve pixels off both edges of the screen.",
+        "Fixed: link text and muted text were just below the contrast the accessibility standard asks for, and white text on the hero could be hard to read depending on the brand colour chosen.",
+        "Fixed: the Not Found page was a dead end. It now offers the way home, the rate list, order tracking and WhatsApp.",
+        "Security: .git, .env, backups and developer files can no longer be fetched from the live site."
     ]
 }

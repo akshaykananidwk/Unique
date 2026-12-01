@@ -27,7 +27,7 @@
       <?php foreach ($c['items'] as $i): ?>
       <a class="prod-card text-decoration-none text-reset" href="<?= e(base_url('product/' . strtolower((string)$i['sku']))) ?>">
         <div class="prod-thumb">
-          <?php if ($i['image']): ?><img src="<?= e(upload_url($i['image'])) ?>" alt=""><?php else: ?><i class="bi bi-<?= e(category_icon($c)) ?>"></i><?php endif; ?>
+          <?php if ($i['image']): ?><img src="<?= e(upload_url($i['image'])) ?>" alt="" loading="lazy" decoding="async"><?php else: ?><i class="bi bi-<?= e(category_icon($c)) ?>"></i><?php endif; ?>
         </div>
         <div class="prod-body">
           <h6><?= e($i['name']) ?></h6>

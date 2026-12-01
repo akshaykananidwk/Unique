@@ -8,17 +8,97 @@ ServerSignature Off
     Header always set X-Frame-Options "SAMEORIGIN"
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
-    Header always set Content-Security-Policy-Report-Only "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+    Header always set Content-Security-Policy-Report-Only "default-src 'self'; img-src 'self' data: blob: https://www.googletagmanager.com; media-src 'self' blob:; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://challenges.cloudflare.com https://www.google.com https://www.gstatic.com; connect-src 'self' https://www.google-analytics.com https://*.analytics.google.com; frame-src https://challenges.cloudflare.com https://www.google.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+    # Tell the browser to come back on HTTPS by itself. Only sent over HTTPS, so a
+    # site still on plain HTTP is not locked out of its own domain. KP_SECURE covers the
+    # Cloudflare case, where TLS ends at the proxy and Apache itself sees plain HTTP.
+    Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
+    Header always set Strict-Transport-Security "max-age=31536000" env=KP_SECURE
+</IfModule>
+
+<IfModule mod_setenvif.c>
+    SetEnvIf X-Forwarded-Proto "^https$" KP_SECURE=1
+</IfModule>
+
+# ---------------------------------------------------------------- compression
+# Text is roughly a quarter the size gzipped, which matters most on a phone
+# connection. Images and fonts are already compressed and are left alone.
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/xml
+    AddOutputFilterByType DEFLATE text/javascript application/javascript
+    AddOutputFilterByType DEFLATE application/json application/xml
+    AddOutputFilterByType DEFLATE application/manifest+json
+    AddOutputFilterByType DEFLATE image/svg+xml
+</IfModule>
+<IfModule mod_brotli.c>
+    AddOutputFilterByType BROTLI_COMPRESS text/html text/css text/javascript application/javascript application/json image/svg+xml
+</IfModule>
+
+# ---------------------------------------------------------------- cache headers
+# Our own CSS and JS are versioned by asset_url(), so a long cache is safe: a
+# changed file arrives under a new query string. HTML is never cached.
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css                 "access plus 1 year"
+    ExpiresByType text/javascript          "access plus 1 year"
+    ExpiresByType application/javascript   "access plus 1 year"
+    ExpiresByType font/woff2               "access plus 1 year"
+    ExpiresByType image/jpeg               "access plus 6 months"
+    ExpiresByType image/png                "access plus 6 months"
+    ExpiresByType image/webp               "access plus 6 months"
+    ExpiresByType image/avif               "access plus 6 months"
+    ExpiresByType image/svg+xml            "access plus 6 months"
+    ExpiresByType image/x-icon             "access plus 6 months"
+    ExpiresByType text/html                "access plus 0 seconds"
+</IfModule>
+<IfModule mod_headers.c>
+    # A year for CSS, JS and fonts: asset_url() appends ?v=<asset_version>, and the
+    # updater bumps that number, so a changed file arrives under a URL the browser has
+    # never seen. Without that query string this would be far too long.
+    <FilesMatch "\.(css|js|woff2|woff|ttf)$">
+        Header set Cache-Control "public, max-age=31536000"
+    </FilesMatch>
+    # Six months for pictures. An uploaded image is stored under a new random filename
+    # every time it is replaced, so its URL changes on its own.
+    <FilesMatch "\.(jpg|jpeg|png|webp|avif|svg|ico|gif)$">
+        Header set Cache-Control "public, max-age=15552000"
+    </FilesMatch>
+    # Never cache a page: prices, stock and order status all change.
+    <FilesMatch "\.(php|html)$">
+        Header set Cache-Control "no-cache, must-revalidate"
+    </FilesMatch>
 </IfModule>
 
 # Block direct access to sensitive directories
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
+    # Force HTTPS. The second condition covers a site behind Cloudflare or a load
+    # balancer, where Apache itself sees plain HTTP. 301 so search engines move the
+    # indexed URL across instead of keeping both.
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+    RewriteCond %{HTTP_HOST} !=localhost
+    RewriteCond %{HTTP_HOST} !^127\.
+    RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
     # Deny app internals
-    RewriteRule ^(config|storage|backups|database|app|cron)(/|$) - [F,L]
+    RewriteRule ^(config|storage|backups|database|app|cron|node_modules|tests)(/|$) - [F,L]
     RewriteRule ^\.updateignore$ - [F,L]
     RewriteRule ^version\.json$ - [F,L]
+
+    # Dotted files and folders. .git is the one that matters: a repository left on a live
+    # server hands over the whole source history, including anything ever committed by
+    # mistake. .env, .htpasswd and editor leftovers go the same way.
+    #
+    # .well-known is the exception and must stay reachable — Let's Encrypt renews the
+    # certificate by fetching a file from /.well-known/acme-challenge/, so blocking it
+    # would quietly break HTTPS a few weeks later.
+    RewriteCond %{REQUEST_URI} !^/\.well-known/
+    RewriteRule (^|/)\. - [F,L]
+
+    # Developer files that have no business being served.
+    RewriteRule ^(composer\.(json|lock)|package(-lock)?\.json|router\.php|.*\.(sql|md|ya?ml|lock|bak|old|orig|sample|dist|log))$ - [F,L]
 
     # Admin panel
     RewriteCond %{REQUEST_FILENAME} !-f

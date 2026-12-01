@@ -54,7 +54,7 @@
       <?php foreach ($categories as $c): ?>
       <a class="cat-tile" href="<?= e(base_url('products')) ?>#cat-<?= e($c['slug']) ?>">
         <?php if ($c['image']): ?>
-          <img class="cat-photo" src="<?= e(upload_url($c['image'])) ?>" alt="<?= e($c['name']) ?>">
+          <img class="cat-photo" src="<?= e(upload_url($c['image'])) ?>" alt="<?= e($c['name']) ?>" loading="lazy" decoding="async">
         <?php else: ?>
           <span class="cat-ico"><i class="bi bi-<?= e(category_icon($c)) ?>"></i></span>
         <?php endif; ?>
@@ -77,7 +77,7 @@
       <?php foreach ($items as $i): ?>
       <a class="prod-card text-decoration-none text-reset" href="<?= e(base_url('product/' . strtolower((string)$i['sku']))) ?>">
         <div class="prod-thumb">
-          <?php if ($i['image']): ?><img src="<?= e(upload_url($i['image'])) ?>" alt=""><?php else: ?><i class="bi bi-<?= e(category_icon(['name' => $i['name']])) ?>"></i><?php endif; ?>
+          <?php if ($i['image']): ?><img src="<?= e(upload_url($i['image'])) ?>" alt="" loading="lazy" decoding="async"><?php else: ?><i class="bi bi-<?= e(category_icon(['name' => $i['name']])) ?>"></i><?php endif; ?>
         </div>
         <div class="prod-body">
           <h6><?= e($i['name']) ?></h6>

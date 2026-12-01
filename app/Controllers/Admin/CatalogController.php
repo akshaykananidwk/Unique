@@ -42,7 +42,7 @@ class CatalogController extends Controller
         if (!empty($_FILES['image']['name'])) {
             $stored = Uploader::store($_FILES['image'], 'logos', Uploader::IMAGES, 5);
             if ($stored['ok']) {
-                $image = $stored['path'];
+                $image = Uploader::optimize($stored['path'], 1200);
             }
         }
         $id = DB::insert('categories', [
@@ -86,7 +86,7 @@ class CatalogController extends Controller
         if (!empty($_FILES['image']['name'])) {
             $stored = Uploader::store($_FILES['image'], 'logos', Uploader::IMAGES, 5);
             if ($stored['ok']) {
-                $updates['image'] = $stored['path'];
+                $updates['image'] = Uploader::optimize($stored['path'], 1200);
             }
         }
         DB::update('categories', $updates, ['id' => (int)$id]);
@@ -375,7 +375,7 @@ class CatalogController extends Controller
         if (!empty($_FILES['image']['name'])) {
             $stored = Uploader::store($_FILES['image'], 'logos', Uploader::IMAGES, 5);
             if ($stored['ok']) {
-                $data['image'] = $stored['path'];
+                $data['image'] = Uploader::optimize($stored['path'], 1200);
             }
         }
         return $data;

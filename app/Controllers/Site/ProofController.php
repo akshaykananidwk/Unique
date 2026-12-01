@@ -5,6 +5,7 @@ namespace App\Controllers\Site;
 
 use App\Core\Csrf;
 use App\Core\DB;
+use App\Core\Seo;
 use App\Core\View;
 use App\Models\ProofService;
 
@@ -24,6 +25,7 @@ class ProofController
              WHERE order_item_id = ? ORDER BY version DESC',
             [(int)$item['id']]
         );
+        Seo::set(['title' => 'Approve Your Proof', 'noindex' => true]);
         View::render('proof/show', compact('proof', 'item', 'order', 'customer', 'versions'), 'layouts/public');
     }
 

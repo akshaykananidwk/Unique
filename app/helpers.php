@@ -337,3 +337,67 @@ function friendly_db_error(\Throwable $e): string
     }
     return $msg;
 }
+
+/**
+ * Relative luminance of a hex colour, per WCAG 2.1.
+ */
+function colour_luminance(string $hex): float
+{
+    $hex = ltrim(trim($hex), '#');
+    if (strlen($hex) === 3) {
+        $hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+    }
+    if (strlen($hex) !== 6 || !ctype_xdigit($hex)) {
+        return 0.2;   // a mid value, so a bad setting does not produce a silly result
+    }
+    $channel = static function (int $v): float {
+        $c = $v / 255;
+        return $c <= 0.03928 ? $c / 12.92 : (($c + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * $channel((int)hexdec(substr($hex, 0, 2)))
+         + 0.7152 * $channel((int)hexdec(substr($hex, 2, 2)))
+         + 0.0722 * $channel((int)hexdec(substr($hex, 4, 2)));
+}
+
+/**
+ * How much black has to sit over a colour before white text on it is readable.
+ *
+ * The hero takes its colour from the shop's own brand setting, which could be anything —
+ * a deep blue reads fine under white text, a bright yellow does not. Rather than pick one
+ * overlay and hope, work out what this particular colour needs: WCAG wants 4.5:1 for
+ * ordinary text, and compositing black at alpha a over an sRGB colour scales each channel
+ * by (1 - a). Search for the smallest a that clears the bar, so a dark brand colour keeps
+ * its full strength and only a light one is dimmed.
+ *
+ * @return float an alpha between 0 and 0.6, for rgba(0,0,0,<alpha>)
+ */
+function hero_scrim(string $hex, float $target = 4.5): float
+{
+    $hex = ltrim(trim($hex), '#');
+    if (strlen($hex) === 3) {
+        $hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+    }
+    if (strlen($hex) !== 6 || !ctype_xdigit($hex)) {
+        return 0.25;
+    }
+    $rgb = [
+        (int)hexdec(substr($hex, 0, 2)),
+        (int)hexdec(substr($hex, 2, 2)),
+        (int)hexdec(substr($hex, 4, 2)),
+    ];
+    $channel = static function (float $v): float {
+        $c = $v / 255;
+        return $c <= 0.03928 ? $c / 12.92 : (($c + 0.055) / 1.055) ** 2.4;
+    };
+    for ($a = 0.0; $a <= 0.60001; $a += 0.01) {
+        $lum = 0.2126 * $channel($rgb[0] * (1 - $a))
+             + 0.7152 * $channel($rgb[1] * (1 - $a))
+             + 0.0722 * $channel($rgb[2] * (1 - $a));
+        if ((1.05) / ($lum + 0.05) >= $target) {
+            // A touch of headroom, because the gradient's other stops and the white
+            // highlights in .hero::after both lighten parts of it again.
+            return min(0.6, round($a + 0.06, 2));
+        }
+    }
+    return 0.6;
+}

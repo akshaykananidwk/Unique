@@ -3,15 +3,12 @@
   <h2 class="mb-4">Your Details</h2>
   <form method="post" action="<?= e(base_url('checkout')) ?>">
     <?= Csrf::field() ?>
-    <!-- Honeypot: real users never see or fill this -->
-    <div style="position:absolute;left:-9999px" aria-hidden="true">
-      <input type="text" name="company_website" tabindex="-1" autocomplete="off">
-    </div>
+    <?= \App\Core\Captcha::fields() ?>
     <div class="card mb-3"><div class="card-body row g-2">
       <div class="col-md-6"><label class="form-label">Your Name *</label>
-        <input name="name" class="form-control" required></div>
+        <input name="name" class="form-control" data-label="your name" autocomplete="name" required></div>
       <div class="col-md-6"><label class="form-label">Mobile Number * <small class="text-muted">(WhatsApp updates go here)</small></label>
-        <input type="tel" name="phone" class="form-control" required inputmode="tel" placeholder="10-digit mobile"></div>
+        <input type="tel" name="phone" class="form-control" required inputmode="tel" placeholder="10-digit mobile" data-label="your mobile number" autocomplete="tel"></div>
       <div class="col-md-8"><label class="form-label">Address</label>
         <input name="address" class="form-control"></div>
       <div class="col-md-4"><label class="form-label">City</label>

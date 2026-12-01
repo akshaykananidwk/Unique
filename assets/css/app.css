@@ -208,10 +208,16 @@ tr.row-amber td { background: rgba(255, 193, 7, .12) !important; }
               radial-gradient(circle at 15% 85%, rgba(255,255,255,.10), transparent 40%);
   pointer-events: none;
 }
-/* Animated hero background */
+/* Animated hero background.
+   The first layer is a flat black wash whose strength PHP works out from the shop's own
+   brand colour (see hero_scrim() in app/helpers.php) — a deep blue needs almost none, a
+   bright yellow needs a lot, and without it white text on a light brand is unreadable. */
 .hero {
-  background: linear-gradient(125deg, var(--kp-brand) 0%, #7a1fa2 45%, #2e3192 100%);
-  background-size: 200% 200%; animation: heroShift 16s ease infinite;
+  background:
+    linear-gradient(rgba(0, 0, 0, var(--kp-hero-scrim, .22)), rgba(0, 0, 0, var(--kp-hero-scrim, .22))),
+    linear-gradient(125deg, var(--kp-brand) 0%, #7a1fa2 45%, #2e3192 100%);
+  background-size: 100% 100%, 200% 200%;
+  animation: heroShift 16s ease infinite;
 }
 @keyframes heroShift { 0%,100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
 .hero-cubes { position: absolute; top: 14px; left: 18px; width: 130px; height: auto; z-index: 1; opacity: .95;
@@ -230,9 +236,9 @@ tr.row-amber td { background: rgba(255, 193, 7, .12) !important; }
 .card3d .c3-sub { font-size: .72rem; opacity: .9; }
 .card3d.c-a { width: 196px; height: 120px; background: linear-gradient(135deg,#141414,#3a3a3a); z-index: 1;
   transform: translate(calc(-50% - 150px), calc(-50% + 12px)) rotateZ(-15deg); animation: floaty 6s ease-in-out infinite; }
-.card3d.c-b { width: 202px; height: 124px; background: linear-gradient(135deg,#ec008c,#7a1fa2); z-index: 2;
+.card3d.c-b { width: 202px; height: 124px; background: linear-gradient(135deg,#c70074,#7a1fa2); z-index: 2;
   transform: translate(-50%, calc(-50% - 44px)) rotateZ(0deg); animation: floaty 6s ease-in-out infinite; animation-delay:-2s; }
-.card3d.c-c { width: 196px; height: 120px; background: linear-gradient(135deg,#00aeef,#2e3192); z-index: 3;
+.card3d.c-c { width: 196px; height: 120px; background: linear-gradient(135deg,#00769f,#2e3192); z-index: 3;
   transform: translate(calc(-50% + 150px), calc(-50% + 12px)) rotateZ(15deg); animation: floaty 6s ease-in-out infinite; animation-delay:-3.5s; }
 .card3d.c-a .c3-sub, .card3d.c-c .c3-sub { display:none; }
 /* keep the float animation from resetting the centered base transform */
@@ -274,10 +280,14 @@ tr.row-amber td { background: rgba(255, 193, 7, .12) !important; }
   background: linear-gradient(135deg, var(--kp-brand), #2e3192); }
 .hero .lead { opacity: .92; }
 .hero .btn { font-weight: 600; border-radius: 999px; padding: .7rem 1.5rem; }
-.hero-badges span { background: rgba(255,255,255,.15); border-radius: 999px; padding: .35rem .9rem; font-size: .82rem; backdrop-filter: blur(4px); }
+.hero-badges span { background: rgba(0,0,0,.22); border-radius: 999px; padding: .35rem .9rem; font-size: .82rem; backdrop-filter: blur(4px); }
 
 /* Section rhythm */
-.section { padding: 3.5rem 0; }
+/* Vertical only. The shorthand `padding: 3.5rem 0` used to win over Bootstrap's own
+   .container padding — app.css loads later and the specificity is equal — which left a
+   .container.section with no side gutter, so the .row inside it hung 12px off both edges
+   of a phone screen. */
+.section { padding-top: 3.5rem; padding-bottom: 3.5rem; }
 .section-title { font-weight: 800; letter-spacing: -.02em; margin-bottom: .25rem; }
 .section-sub { color: var(--bs-secondary-color); margin-bottom: 1.75rem; }
 
@@ -412,3 +422,68 @@ tr.row-amber td { background: rgba(255, 193, 7, .12) !important; }
 @media (min-width: 900px) { .auth-people-mobile { display: none; } }
 
 @media print { .no-print { display: none !important; } }
+
+/* ------------------------------------------------------------------ cookie consent
+   Sits at the bottom, over the page but never across the whole of it, so the site can
+   still be read while deciding. Accept and Decline get the same size on purpose. */
+.kp-consent {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 1080;
+  display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between;
+  padding: 1rem 1.25rem; padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  background: var(--bs-body-bg); border-top: 1px solid var(--bs-border-color);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, .1);
+}
+.kp-consent-text { flex: 1 1 320px; min-width: 0; }
+.kp-consent-text strong { display: block; font-size: .95rem; }
+.kp-consent-text p { margin: .2rem 0 0; font-size: .85rem; color: var(--bs-secondary-color); }
+.kp-consent-actions { display: flex; gap: .5rem; flex: none; }
+.kp-consent-actions .btn { min-width: 96px; }
+
+/* The skip link: invisible until tabbed to, then unmissable. */
+.kp-skip:focus {
+  position: fixed; top: .5rem; left: .5rem; z-index: 1090;
+  padding: .6rem 1rem; background: var(--bs-body-bg); border: 2px solid var(--kp-brand);
+  border-radius: .35rem; font-weight: 600; text-decoration: none;
+}
+.public-main:focus { outline: none; }
+
+/* ------------------------------------------------------------------ spam honeypot
+   Off-screen rather than display:none. Some bots skip a hidden field on purpose, and
+   `position:absolute` with a negative offset still looks like an ordinary input to a
+   script reading the DOM. aria-hidden and tabindex="-1" in the markup keep it away
+   from screen readers and the tab key, so nobody using the site ever meets it. */
+.kp-hp {
+  position: absolute !important;
+  left: -9999px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------- readable text (WCAG 2.1 AA)
+   Bootstrap's default link blue (#0d6efd) measures 4.27:1 against the page background
+   and its muted grey (#6c757d) measures 4.45:1 — both just under the 4.5:1 that ordinary
+   text needs. A shade darker each clears it with room to spare and looks the same at a
+   glance. Only text is changed: buttons keep the shop's own brand colour, because white
+   on #0d6efd is a different measurement and already passes. */
+[data-bs-theme="light"] {
+  --bs-link-color: #0b5ed7;
+  --bs-link-color-rgb: 11, 94, 215;
+  --bs-link-hover-color: #0a53be;
+  --bs-link-hover-color-rgb: 10, 83, 190;
+  --bs-secondary-color: #636a71;
+}
+[data-bs-theme="light"] .text-muted { color: #636a71 !important; }
+[data-bs-theme="light"] .btn-outline-secondary { --bs-btn-color: #5c636a; --bs-btn-border-color: #adb5bd; }
+
+/* A visible focus ring on everything reachable by keyboard. Without it, somebody tabbing
+   through the order form has no idea where they are. */
+.public-body a:focus-visible,
+.public-body button:focus-visible,
+.public-body input:focus-visible,
+.public-body select:focus-visible,
+.public-body textarea:focus-visible {
+  outline: 3px solid var(--kp-brand);
+  outline-offset: 2px;
+}

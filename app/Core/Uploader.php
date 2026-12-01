@@ -111,6 +111,108 @@ class Uploader
         ];
     }
 
+    /**
+     * Shrink a catalogue picture and re-save it as WebP.
+     *
+     * A photo straight off a phone is four thousand pixels wide and three megabytes. Shown
+     * in a 400px tile, every one of those bytes is wasted — and on a 4G connection in a
+     * shop, that is the difference between a page that opens and one that does not. So:
+     * scale to something a screen can actually use, then write WebP, which is about a
+     * third of the size of the same JPEG at the same quality.
+     *
+     * WebP and not AVIF, deliberately. AVIF is smaller again, but the stored file is the
+     * only one served — there is no <picture> fallback — so the format has to work on
+     * every phone that reaches this shop, including the old ones. WebP does; AVIF misses
+     * the oldest few per cent, and this PHP was not built with it in any case.
+     *
+     * The original is deleted once the smaller file is written: the shop has the real
+     * artwork, this is only the picture on the website.
+     *
+     * Returns the new relative path, or the one it was given if nothing could be improved.
+     */
+    public static function optimize(string $relativePath, int $maxSide = 1600, int $quality = 82): string
+    {
+        $src = BASE_PATH . '/uploads/' . $relativePath;
+        if (!is_file($src) || !function_exists('imagecreatetruecolor') || !function_exists('imagewebp')) {
+            return $relativePath;
+        }
+        $info = @getimagesize($src);
+        if (!$info) {
+            return $relativePath;
+        }
+        [$w, $h] = $info;
+        $img = match ($info[2]) {
+            IMAGETYPE_JPEG => @imagecreatefromjpeg($src),
+            IMAGETYPE_PNG => @imagecreatefrompng($src),
+            IMAGETYPE_WEBP => @imagecreatefromwebp($src),
+            default => null,
+        };
+        if (!$img) {
+            return $relativePath;
+        }
+
+        $scale = min(1.0, $maxSide / max($w, $h));
+        if ($scale < 1.0) {
+            $nw = max(1, (int)round($w * $scale));
+            $nh = max(1, (int)round($h * $scale));
+            $small = imagecreatetruecolor($nw, $nh);
+            imagealphablending($small, false);
+            imagesavealpha($small, true);
+            imagecopyresampled($small, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
+            imagedestroy($img);
+            $img = $small;
+        } else {
+            imagealphablending($img, false);
+            imagesavealpha($img, true);
+        }
+
+        $base = preg_replace('/\.[a-z0-9]+$/i', '', $relativePath);
+        $best = $relativePath;
+        $bestSize = (int)filesize($src);
+
+        // Try WebP, and keep it only if it really is smaller. A flat PNG — a logo, a solid
+        // background — often comes out bigger as lossy WebP, and swapping it would make
+        // the page slower, not faster.
+        $rel = $base . '.webp';
+        if ($rel !== $relativePath) {
+            $out = BASE_PATH . '/uploads/' . $rel;
+            if (@imagewebp($img, $out, $quality)) {
+                $size = (int)@filesize($out);
+                if ($size > 0 && $size < $bestSize) {
+                    $best = $rel;
+                    $bestSize = $size;
+                } else {
+                    @unlink($out);
+                }
+            }
+        }
+
+        // WebP refused, but the picture was still four times wider than any screen needs.
+        // Re-save it in its own format at the smaller size rather than leave it huge.
+        if ($best === $relativePath && $scale < 1.0) {
+            $tmp = $src . '.tmp';
+            $saved = match ($info[2]) {
+                IMAGETYPE_JPEG => @imagejpeg($img, $tmp, $quality),
+                IMAGETYPE_PNG => @imagepng($img, $tmp, 9),
+                IMAGETYPE_WEBP => @imagewebp($img, $tmp, $quality),
+                default => false,
+            };
+            if ($saved && (int)@filesize($tmp) > 0 && (int)filesize($tmp) < $bestSize) {
+                @rename($tmp, $src);
+                clearstatcache(true, $src);
+            } else {
+                @unlink($tmp);
+            }
+        }
+        imagedestroy($img);
+
+        if ($best !== $relativePath) {
+            @unlink($src);
+        }
+        @chmod(BASE_PATH . '/uploads/' . $best, 0644);
+        return $best;
+    }
+
     /** Create a thumbnail (max 400px) for an image; returns relative path or null. */
     public static function thumbnail(string $relativePath, int $maxSide = 400): ?string
     {

@@ -25,7 +25,18 @@ class Router
 
     public function add(string $method, string $pattern, string|callable $handler): void
     {
-        $regex = preg_replace('#\{([a-zA-Z_]+)\}#', '(?P<$1>[^/]+)', $pattern);
+        // The literal parts of the pattern are escaped, so a dot in a path such as
+        // /robots.txt means a dot and not "any character"; only the {placeholders}
+        // become capture groups.
+        $regex = '';
+        $parts = preg_split('#(\{[a-zA-Z_]+\})#', $pattern, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$pattern];
+        foreach ($parts as $part) {
+            if (preg_match('#^\{([a-zA-Z_]+)\}$#', (string)$part, $m)) {
+                $regex .= '(?P<' . $m[1] . '>[^/]+)';
+            } else {
+                $regex .= preg_quote((string)$part, '#');
+            }
+        }
         $this->routes[] = [
             'method' => $method,
             'regex' => '#^' . $regex . '$#',

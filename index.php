@@ -58,6 +58,15 @@ $router->get('/proof/{token}/file/{version}', 'ProofController@file');
 
 $router->get('/receipt/{token}/{paymentId}', 'TrackController@receipt');
 
+// The pages a launch needs: the two legal ones, the machine-readable ones, and the
+// endpoint the cookie banner posts the visitor's answer to.
+$router->get('/privacy-policy', 'PageController@privacy');
+$router->get('/terms', 'PageController@terms');
+$router->post('/consent', 'PageController@consent');
+$router->get('/robots.txt', 'PageController@robots');
+$router->get('/sitemap.xml', 'PageController@sitemap');
+$router->get('/site.webmanifest', 'PageController@manifest');
+
 $uri = parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/';
 $scriptDir = rtrim(str_replace('\\', '/', dirname((string)$_SERVER['SCRIPT_NAME'])), '/');
 if ($scriptDir !== '' && str_starts_with($uri, $scriptDir)) {

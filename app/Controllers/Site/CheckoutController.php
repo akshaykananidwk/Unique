@@ -6,6 +6,7 @@ namespace App\Controllers\Site;
 use App\Core\Csrf;
 use App\Core\DB;
 use App\Core\Settings;
+use App\Core\Seo;
 use App\Core\View;
 use App\Core\Whatsapp;
 use App\Models\OrderService;
@@ -24,6 +25,7 @@ class CheckoutController
         if (!$branches) {
             $branches = DB::all('SELECT * FROM `' . tbl('branches') . '` WHERE is_active = 1 ORDER BY sort_order');
         }
+        Seo::set(['title' => 'Checkout', 'noindex' => true]);
         View::render('public/checkout', [
             'cart' => $_SESSION['cart'],
             'branches' => $branches,
@@ -38,10 +40,13 @@ class CheckoutController
             flash('danger', 'Your cart is empty.');
             redirect(base_url('products'));
         }
-        // Honeypot + per-IP throttle
-        if (!empty($_POST['company_website'])) {
-            redirect(base_url()); // bot — silently drop
+        // Honeypot, timer and (if the shop configured one) Turnstile or reCAPTCHA.
+        $guard = \App\Core\Captcha::check();
+        if (!$guard['ok']) {
+            flash('danger', $guard['error']);
+            redirect(base_url('checkout'));
         }
+
         $recent = (int)DB::val(
             'SELECT COUNT(*) FROM `' . tbl('public_order_throttle') . '` WHERE ip = ? AND created_at > ?',
             [request_ip(), date('Y-m-d H:i:s', time() - 3600)]
@@ -76,7 +81,8 @@ class CheckoutController
 
         if (Settings::getBool('public_otp_required', true) && Whatsapp::enabled()) {
             $this->sendOtp($phone);
-            View::render('public/verify_otp', ['phone' => $phone], 'layouts/public');
+        Seo::set(['title' => 'Confirm Your Number', 'noindex' => true]);
+        View::render('public/verify_otp', ['phone' => $phone], 'layouts/public');
             return;
         }
         $this->placeOrder();
@@ -96,18 +102,21 @@ class CheckoutController
         );
         if (!$row || strtotime((string)$row['expires_at']) < time()) {
             flash('danger', 'The code has expired. Please request a new one.');
-            View::render('public/verify_otp', ['phone' => $details['phone']], 'layouts/public');
+        Seo::set(['title' => 'Confirm Your Number', 'noindex' => true]);
+        View::render('public/verify_otp', ['phone' => $details['phone']], 'layouts/public');
             return;
         }
         if ((int)$row['attempts'] >= 5) {
             flash('danger', 'Too many wrong attempts. Please request a new code.');
-            View::render('public/verify_otp', ['phone' => $details['phone']], 'layouts/public');
+        Seo::set(['title' => 'Confirm Your Number', 'noindex' => true]);
+        View::render('public/verify_otp', ['phone' => $details['phone']], 'layouts/public');
             return;
         }
         if (!password_verify($otp, (string)$row['otp_hash'])) {
             DB::run('UPDATE `' . tbl('customer_otps') . '` SET attempts = attempts + 1 WHERE id = ?', [$row['id']]);
             flash('danger', 'Wrong code — please check the WhatsApp message and try again.');
-            View::render('public/verify_otp', ['phone' => $details['phone']], 'layouts/public');
+        Seo::set(['title' => 'Confirm Your Number', 'noindex' => true]);
+        View::render('public/verify_otp', ['phone' => $details['phone']], 'layouts/public');
             return;
         }
         DB::update('customer_otps', ['verified_at' => now()], ['id' => $row['id']]);
@@ -131,6 +140,7 @@ class CheckoutController
             $this->sendOtp($details['phone']);
             flash('success', 'A new code has been sent on WhatsApp.');
         }
+        Seo::set(['title' => 'Confirm Your Number', 'noindex' => true]);
         View::render('public/verify_otp', ['phone' => $details['phone']], 'layouts/public');
     }
 
@@ -140,6 +150,7 @@ class CheckoutController
         if (!$order) {
             abort(404, 'Order not found.');
         }
+        Seo::set(['title' => 'Order Received', 'noindex' => true]);
         View::render('public/order_placed', compact('order'), 'layouts/public');
     }
 

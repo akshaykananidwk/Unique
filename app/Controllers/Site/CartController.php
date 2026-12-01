@@ -6,6 +6,7 @@ namespace App\Controllers\Site;
 use App\Core\Csrf;
 use App\Core\DB;
 use App\Core\Uploader;
+use App\Core\Seo;
 use App\Core\View;
 use App\Models\Pricing;
 
@@ -15,6 +16,9 @@ class CartController
     {
         $cart = $_SESSION['cart'] ?? [];
         $total = array_sum(array_map(fn($line) => (float)$line['amount'], $cart));
+        // A cart belongs to one visitor's session. There is nothing here for a search
+        // engine, and an indexed cart URL would be a dead page for everyone else.
+        Seo::set(['title' => 'Your Cart', 'noindex' => true]);
         View::render('public/cart', compact('cart', 'total'), 'layouts/public');
     }
 

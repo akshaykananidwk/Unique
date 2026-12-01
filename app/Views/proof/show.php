@@ -12,7 +12,7 @@ $isPdf = $proof['file_type'] === 'pdf';
 <div class="container py-4" style="max-width:640px">
   <div class="text-center mb-3">
     <?php if ($logo = (string)Settings::get('business_logo', '')): ?>
-      <img src="<?= e(upload_url($logo)) ?>" alt="" style="max-height:48px">
+      <img src="<?= e(upload_url($logo)) ?>" alt="<?= e((string)Settings::get('business_name', '')) ?>" style="max-height:48px">
     <?php endif; ?>
     <h4 class="mt-2 mb-0">Design Proof</h4>
     <div class="text-muted">Job <strong><?= e($order['job_no']) ?></strong> · <?= e($item['item_name_snapshot']) ?>

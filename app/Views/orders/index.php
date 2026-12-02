@@ -125,10 +125,7 @@ $sortLink = function (string $key, string $label) use ($qs, $sort, $dir): string
   <tbody>
   <?php foreach ($orders as $o):
       $overdue = Status::isOverdue($o['due_date'], (string)$o['status']); ?>
-    <?php // data-peek is what app.js fetches on hover: the whole order in a card, so a row
-    // can be understood and acted on without leaving the list. ?>
-    <tr class="<?= $overdue ? 'row-overdue' : e(priority_class($o['priority'])) ?>"
-        data-peek="<?= e(admin_url('orders/' . $o['id'] . '/peek')) ?>">
+    <tr class="<?= $overdue ? 'row-overdue' : e(priority_class($o['priority'])) ?>">
       <td data-label="Select" class="kp-pick">
         <input type="checkbox" class="form-check-input kp-row-pick" value="<?= (int)$o['id'] ?>"
                aria-label="Select <?= e($o['job_no']) ?>">
@@ -137,7 +134,11 @@ $sortLink = function (string $key, string $label) use ($qs, $sort, $dir): string
       // number to ring underneath. The job number is a column of its own — it is read out,
       // written on the challan and searched for, so it should not have to be hunted for. ?>
       <td data-label="Customer">
-        <a href="<?= e(admin_url('orders/' . $o['id'])) ?>" class="fw-semibold"><?= e($o['customer_name']) ?></a>
+        <?php // data-peek sits on the name itself, not the row: the card should come up when
+        // somebody is pointing at the party they mean, and stay out of the way while they
+        // are reading a date or changing a status further along the row. ?>
+        <a href="<?= e(admin_url('orders/' . $o['id'])) ?>" class="fw-semibold kp-peek-link"
+           data-peek="<?= e(admin_url('orders/' . $o['id'] . '/peek')) ?>"><?= e($o['customer_name']) ?></a>
         <?php if ((int)$o['needs_review']): ?><span class="badge bg-info badge-status">New — needs review</span><?php endif; ?>
         <?= priority_badge($o['priority']) ?>
         <div class="small text-muted"><?= e($o['customer_phone']) ?></div>

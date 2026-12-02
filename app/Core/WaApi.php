@@ -58,7 +58,7 @@ class WaApi
      * Never throws: a dead network is an ordinary outcome for a shop on a village line,
      * and every caller here has something sensible to show instead.
      *
-     * @return array{ok:bool, data:array, error:string, code:string, http:int}
+     * @return array{ok:bool, data:array, error:string, code:string, http:int, raw:string}
      */
     public static function call(string $file, array $data = [], string $method = 'GET'): array
     {
@@ -95,17 +95,43 @@ class WaApi
         if ($errno !== 0) {
             return self::fail('unreachable', 'Could not reach the WhatsApp server: ' . $error);
         }
-        $body = json_decode((string)$raw, true);
+
+        // Keep what actually came back. When a shop says "messages are not going", the
+        // single most useful thing is the server's own words, and summarising them away
+        // leaves nobody with anything to act on.
+        $rawBody = trim((string)$raw);
+        $body = json_decode($rawBody, true);
         if (!is_array($body)) {
-            return self::fail('bad_answer', 'The WhatsApp server sent something unreadable (HTTP ' . $http . ').', $http);
+            return self::fail(
+                'bad_answer',
+                'The WhatsApp server sent something that is not JSON (HTTP ' . $http . ').',
+                $http,
+                $rawBody
+            );
         }
-        if (($body['status'] ?? '') !== 'success') {
+
+        // Different endpoints on this API have answered with "success", with true, and with
+        // a plain `success` key. Treating anything but the exact string "success" as a
+        // failure marked real sends as failed, so the queue retried them and the shop got
+        // the same message three times — or gave up on a message that had gone.
+        $flag = $body['status'] ?? $body['success'] ?? null;
+        $ok = match (true) {
+            $flag === true, $flag === 1 => true,
+            $flag === false, $flag === 0 => false,
+            is_string($flag) => in_array(strtolower($flag), ['success', 'ok', 'true', 'sent', 'queued', '1'], true),
+            // No flag at all: go by HTTP, which is what the protocol is for.
+            $flag === null => $http >= 200 && $http < 300,
+            default => false,
+        };
+
+        if (!$ok) {
             return [
                 'ok' => false,
                 'data' => is_array($body['data'] ?? null) ? $body['data'] : [],
-                'error' => (string)($body['message'] ?? 'The WhatsApp server refused that.'),
+                'error' => (string)($body['message'] ?? $body['error'] ?? 'The WhatsApp server refused that.'),
                 'code' => (string)($body['code'] ?? 'error'),
                 'http' => $http,
+                'raw' => $rawBody,
             ];
         }
         return [
@@ -114,12 +140,13 @@ class WaApi
             'error' => '',
             'code' => '',
             'http' => $http,
+            'raw' => $rawBody,
         ];
     }
 
-    private static function fail(string $code, string $message, int $http = 0): array
+    private static function fail(string $code, string $message, int $http = 0, string $raw = ''): array
     {
-        return ['ok' => false, 'data' => [], 'error' => $message, 'code' => $code, 'http' => $http];
+        return ['ok' => false, 'data' => [], 'error' => $message, 'code' => $code, 'http' => $http, 'raw' => $raw];
     }
 
     // ------------------------------------------------------------------ account & devices

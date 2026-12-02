@@ -1,10 +1,13 @@
 {
-    "version": "2.12.0",
+    "version": "2.12.1",
     "released_at": "2026-12-02",
     "changelog": [
-        "New: point at any order in the Orders list and the whole order appears beside it — what is in it, where each job has reached, who has it, what is paid, and at the top, what is actually left to do about it. Open, Job card, Edit, Take payment and WhatsApp are on the card, so a row can be dealt with without leaving the list.",
-        "New: on the New Order form, the contact person's name now comes first and the mobile number after it. Both boxes search the whole customer book — type a firm, a person, or any part of a number, and the matches appear as you type. Choosing one fills in the firm, the person, the number, the address and the GSTIN together.",
-        "A number typed with spaces, +91 or a leading 0 is now found by the search as well, and the box tidies it to the number that will actually be saved.",
-        "A number already known still fills the form by itself, and a mobile used by two firms still asks which firm the bill is for — unchanged."
+        "The order card now opens only when the cursor is on the customer's name, not anywhere in the row — so reading a date or changing a status no longer makes it jump out. The name carries a dotted underline to show it will tell you more.",
+        "Fixed, and this is why WhatsApp looked fine while nothing was going out: the status panel worked out its green \"Ready to send\" badge from two settings that only exist on the old api.php. On a shop using the new QR-linked API those settings are never filled in, so the badge said \"Ready to send\" even with no number linked and the list right underneath saying so. The badge is now worked out from the checks themselves.",
+        "Fixed: a message that failed and was waiting to be retried showed no error anywhere. Only messages that had given up entirely were reported, which is the opposite of what a shop needs while it is asking why nothing is arriving.",
+        "When a send fails, the WhatsApp server's own words are now kept in full — its error code, the HTTP status and its reply — instead of being shortened to \"refused\". That is what finally names the problem, such as \"Device is not connected. Scan the QR again.\"",
+        "Fixed: some of the API's answers were read as failures even though the message had gone, so the same message was sent up to three times. Every shape the API replies with is now understood.",
+        "The Test Send result now stays on the page instead of vanishing on the next click, so a setting can be changed and the test tried again while still reading what the last attempt said.",
+        "The status panel now also warns when a message type has been switched off under Templates — that stopped messages silently, with nothing queued and nothing to see."
     ]
 }

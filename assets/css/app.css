@@ -580,3 +580,8 @@ tr.row-amber td { background: rgba(255, 193, 7, .12) !important; }
 .kp-find-who { min-width: 0; }
 .kp-find-num { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .kp-find-meta { display: block; }
+
+/* The customer name opens the order card on hover, so say so: a dotted underline marks
+   it as something that will tell you more, the way a footnote does. */
+.kp-peek-link { text-decoration: underline dotted var(--bs-border-color); text-underline-offset: .22em; }
+.kp-peek-link:hover, .kp-peek-link:focus-visible { text-decoration: underline solid; }

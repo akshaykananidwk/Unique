@@ -1152,19 +1152,23 @@
 })();
 
 /* ------------------------------------------------------------------ order hover card
-   Point at a row in the Orders list and the whole order appears beside it: what is in it,
-   where each job has reached, who is holding it, what is paid, and — first — what somebody
-   has to do about it.
+   Point at a customer's name in the Orders list and that whole order appears beside it:
+   what is in it, where each job has reached, who is holding it, what is paid, and — first —
+   what somebody has to do about it.
 
-   The list only carries a URL per row; the card itself is fetched the moment a row is
+   The name, not the row. A row is wide and is full of things being read and changed — a
+   due date, a job number being corrected, a status being set — and a card that jumped out
+   whenever the pointer crossed any of that would be in the way rather than useful. On the
+   name it is unambiguous: that is the party you mean.
+
+   The list only carries a URL per name; the card itself is fetched the moment one is
    pointed at and then kept, so a second look costs nothing. Fetching 25 full cards with
-   the page would make the list slow for the sake of the one row anybody actually looks at.
+   the page would make the list slow for the sake of the one anybody actually looks at.
 
    Rules it follows:
      - a short delay before opening, so sliding the mouse down the list opens nothing
      - the card is part of the hover area, so you can move onto it and click its buttons
      - Escape closes it; so does moving away
-     - it never opens while a row is being edited (the job-no box, the status dropdown)
      - it never opens on a touch screen, where there is no hovering and a tap should
        simply open the order
 */
@@ -1193,11 +1197,11 @@
     return card;
   }
 
-  /* Beside the row where there is room, otherwise on its other side; never off the top
+  /* Beside the name where there is room, otherwise on its other side; never off the top
      or bottom of the window. Measured after the content is in, because the height
      depends on how many jobs the order has. */
-  function place(row) {
-    const r = row.getBoundingClientRect();
+  function place(anchor) {
+    const r = anchor.getBoundingClientRect();
     const c = card.getBoundingClientRect();
     const margin = 12;
     let left = r.right + margin;
@@ -1215,8 +1219,8 @@
     card.style.top = Math.round(top) + 'px';
   }
 
-  async function show(row) {
-    const url = row.getAttribute('data-peek');
+  async function show(anchor) {
+    const url = anchor.getAttribute('data-peek');
     if (!url) return;
     const mine = ++seq;
     build();
@@ -1226,7 +1230,7 @@
       card.innerHTML = '<div class="kp-peek-loading">Loading…</div>';
       card.hidden = false;
       card.classList.remove('is-ready');
-      place(row);
+      place(anchor);
       try {
         const res = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -1241,8 +1245,8 @@
     card.innerHTML = html;
     card.hidden = false;
     card.classList.add('is-ready');
-    place(row);
-    openFor = row;
+    place(anchor);
+    openFor = anchor;
   }
 
   function hide() {
@@ -1260,33 +1264,30 @@
   }
 
   table.addEventListener('mouseover', e => {
-    const row = e.target.closest('tbody tr[data-peek]');
-    if (!row) return;
-    // Leave somebody alone while they are actually changing something in the row.
-    if (e.target.closest('input, select, textarea, button, a, .btn-group')) return;
-    if (row === openFor) { clearTimeout(closeTimer); return; }
+    const link = e.target.closest('[data-peek]');
+    if (!link) return;
+    if (link === openFor) { clearTimeout(closeTimer); return; }
     clearTimeout(closeTimer);
     clearTimeout(openTimer);
-    openTimer = setTimeout(() => show(row), OPEN_DELAY);
+    openTimer = setTimeout(() => show(link), OPEN_DELAY);
   });
 
   table.addEventListener('mouseleave', scheduleClose);
   table.addEventListener('mouseout', e => {
-    const row = e.target.closest('tbody tr[data-peek]');
-    if (!row) return;
+    const link = e.target.closest('[data-peek]');
+    if (!link) return;
     const to = e.relatedTarget;
-    if (to && (row.contains(to) || (card && card.contains(to)))) return;
+    if (to && (link.contains(to) || (card && card.contains(to)))) return;
     scheduleClose();
   });
 
-  // Keyboard: the customer link already receives focus, so show the card there too.
+  // The name is a link, so it already takes keyboard focus — show the card there too.
   table.addEventListener('focusin', e => {
-    const row = e.target.closest('tbody tr[data-peek]');
-    if (!row) return;
-    if (e.target.matches('input, select, textarea')) return;   // mid-edit
+    const link = e.target.closest('[data-peek]');
+    if (!link) return;
     clearTimeout(closeTimer);
     clearTimeout(openTimer);
-    openTimer = setTimeout(() => show(row), 60);
+    openTimer = setTimeout(() => show(link), 60);
   });
 
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });

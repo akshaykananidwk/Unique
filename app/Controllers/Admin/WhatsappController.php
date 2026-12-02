@@ -34,7 +34,11 @@ class WhatsappController extends Controller
             'wa_webhook_registered' => (string)Settings::get('wa_webhook_registered', '0'),
         ];
         $diagnostics = Whatsapp::diagnostics();
-        $this->render('whatsapp/settings', compact('settings', 'diagnostics'));
+        // What the last test send actually got back, kept so it is still there after a
+        // setting is changed and the page reloads.
+        $lastTest = json_decode((string)Settings::get('wa_last_test', ''), true);
+        $lastTest = is_array($lastTest) ? $lastTest : null;
+        $this->render('whatsapp/settings', compact('settings', 'diagnostics', 'lastTest'));
     }
 
     /** Manually flush the queue from the browser (fallback when cron isn't set up, and for testing). */
@@ -258,8 +262,21 @@ class WhatsappController extends Controller
         }
         $result = Whatsapp::sendNow($number, 'Test message from ' . Settings::get('business_name', 'Krishna Print') . ' — ' . now());
         Logger::activity('whatsapp', 'test_send', null, null, 'Test send to ' . $number . ' — ' . ($result['ok'] ? 'OK' : 'FAILED'));
+
+        // Keep the answer. A flash is gone on the next click, and the whole point of a test
+        // is to have something to read while you change a setting and try again — often
+        // with somebody on the phone telling you what to look for.
+        Settings::set('wa_last_test', json_encode([
+            'at' => now(),
+            'to' => $number,
+            'ok' => $result['ok'],
+            'response' => mb_substr((string)$result['response'], 0, 2000),
+        ], JSON_UNESCAPED_UNICODE), 'whatsapp');
+
         flash($result['ok'] ? 'success' : 'danger',
-            ($result['ok'] ? 'Test message sent. ' : 'Test failed. ') . 'API response: <code>' . e($result['response']) . '</code>');
+            $result['ok']
+                ? 'Test message sent to ' . e($number) . '. If it does not arrive on the phone, the API accepted it but WhatsApp did not deliver it — check that the linked number is still connected.'
+                : 'Test failed. The reason is below, under Test Send.');
         redirect(admin_url('whatsapp/settings'));
     }
 

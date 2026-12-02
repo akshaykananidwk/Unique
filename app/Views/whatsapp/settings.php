@@ -173,7 +173,27 @@
         <input name="test_number" class="form-control" placeholder="10-digit mobile" required>
         <button class="btn btn-success">Send Test</button>
       </form>
-      <p class="small text-muted mt-2">Sends immediately (bypasses the queue) and shows the raw API response — the quickest way to confirm the API key and session are correct.</p>
+      <p class="small text-muted mt-2 mb-0">Goes straight out, skipping the queue, and shows below exactly what the
+        WhatsApp server answered — the quickest way to find out why nothing is arriving.</p>
+
+      <?php // The answer stays on screen after a reload, so a setting can be changed and the
+      // test tried again without losing what the last attempt said. ?>
+      <?php if (!empty($lastTest)): ?>
+        <div class="alert alert-<?= !empty($lastTest['ok']) ? 'success' : 'danger' ?> mt-3 mb-0 py-2">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <strong class="small">
+              <?= !empty($lastTest['ok']) ? 'Accepted by the server' : 'Refused by the server' ?>
+              — to <?= e((string)($lastTest['to'] ?? '')) ?>
+            </strong>
+            <span class="small text-muted text-nowrap"><?= e(fmt_date((string)($lastTest['at'] ?? ''), true)) ?></span>
+          </div>
+          <pre class="small mb-0 mt-1" style="white-space:pre-wrap;word-break:break-word"><?= e((string)($lastTest['response'] ?? '')) ?></pre>
+          <?php if (!empty($lastTest['ok'])): ?>
+            <div class="small mt-1">If it still did not arrive on the phone, the server took it but WhatsApp did not
+              deliver it — usually because the linked phone has gone offline. Check the status above.</div>
+          <?php endif; ?>
+        </div>
+      <?php endif; ?>
     </div></div>
     <div class="alert alert-warning mt-3 small">
       <strong>Security note:</strong> if your API key is the same as the phone number, anyone who knows the number can

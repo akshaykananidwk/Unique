@@ -192,10 +192,25 @@ class Whatsapp
                 return ['ok' => false, 'response' => 'No WhatsApp number is linked yet. Settings → WhatsApp → Connect.'];
             }
             $r = WaApi::send($number, $message, $mediaUrl);
-            $note = $r['ok']
-                ? 'sent via API v1' . (isset($r['data']['ids'][0]) ? ' #' . $r['data']['ids'][0] : '')
-                : ($r['code'] !== '' ? $r['code'] . ': ' : '') . $r['error'];
-            return ['ok' => $r['ok'], 'response' => $note];
+            if ($r['ok']) {
+                return [
+                    'ok' => true,
+                    'response' => 'sent via API v1'
+                        . (isset($r['data']['ids'][0]) ? ' #' . $r['data']['ids'][0] : ''),
+                ];
+            }
+            // On a failure, say everything we were told. A note like "error: refused" is
+            // what left the shop with nothing to go on; the code, the HTTP status and the
+            // server's own body are what actually identify the problem.
+            $note = ($r['code'] !== '' ? $r['code'] . ': ' : '') . $r['error'];
+            if ($r['http'] > 0) {
+                $note .= ' (HTTP ' . $r['http'] . ')';
+            }
+            $raw = trim((string)($r['raw'] ?? ''));
+            if ($raw !== '' && $raw !== $r['error']) {
+                $note .= ' — ' . mb_substr($raw, 0, 1200);
+            }
+            return ['ok' => false, 'response' => $note];
         }
 
         $apiUrl = (string)Settings::get('wa_api_url', 'https://bulk.akdwk.in/api.php');
@@ -382,13 +397,76 @@ class Whatsapp
             }
         }
 
-        $lastError = DB::get('SELECT to_number, last_error, created_at FROM `' . tbl('whatsapp_queue') . "` WHERE status = 'failed' AND last_error IS NOT NULL ORDER BY id DESC LIMIT 1");
-        if ($lastError) {
-            $add('Last failure from the API', false,
-                'To ' . $lastError['to_number'] . ' — ' . mb_substr((string)$lastError['last_error'], 0, 300), 'warning');
+        // Any error at all, not only on a row that has given up. A message that failed
+        // twice is put back to 'pending' with its error recorded and a retry time set —
+        // which is exactly the state a shop is in while it is saying "nothing is going
+        // out". Looking only at 'failed' rows showed such a shop no error whatsoever.
+        // A switched-off template queues nothing at all, silently — no row, no error, no
+        // trace. The shop then sees an empty queue and a page saying everything is fine,
+        // while the customer never hears from them.
+        $offTemplates = DB::all(
+            'SELECT code FROM `' . tbl('whatsapp_templates') . '` WHERE is_active = 0 ORDER BY code'
+        );
+        if ($offTemplates) {
+            $names = array_column($offTemplates, 'code');
+            $add(count($names) . ' message type(s) are switched off', false,
+                'Nothing is queued for: ' . implode(', ', array_slice($names, 0, 8))
+                . (count($names) > 8 ? ' and ' . (count($names) - 8) . ' more' : '')
+                . '. Turn them back on under WhatsApp → Templates.',
+                'warning');
         }
 
-        $ok = $enabled && $apiUrl !== '' && $key !== '';
+        $lastError = DB::get(
+            'SELECT to_number, status, attempts, last_error, scheduled_at FROM `' . tbl('whatsapp_queue') . '`
+              WHERE last_error IS NOT NULL AND last_error <> \'\' ORDER BY id DESC LIMIT 1'
+        );
+        if ($lastError) {
+            $when = (string)$lastError['status'] === 'pending' && $lastError['scheduled_at']
+                ? ' Retrying at ' . fmt_date($lastError['scheduled_at'], true) . '.'
+                : '';
+            $add('Last thing the API said', false,
+                'To ' . $lastError['to_number'] . ' (attempt ' . (int)$lastError['attempts'] . '): '
+                . mb_substr((string)$lastError['last_error'], 0, 400) . $when,
+                'warning');
+        }
+
+        // Messages piling up while auto-send is on means the sending itself is failing,
+        // not that nobody has pressed a button. This is the complaint itself — "messages
+        // are not going" — so it counts against the badge rather than sitting as a note
+        // under a green "Ready to send".
+        if ($autoSend && $counts['pending'] > 0 && $lastError) {
+            $add($counts['pending'] . ' message(s) are not going out', false,
+                'Auto-send is on, so these are not waiting their turn — the API is refusing them. '
+                . 'The reason is on the line above.');
+        }
+        if ($counts['failed'] > 0) {
+            $add($counts['failed'] . ' message(s) gave up after retrying', false,
+                'Fix the cause, then press "Retry failed" on the logs page to send them.', 'warning');
+        }
+
+        // The last test send is the most direct evidence there is: it was sent by hand,
+        // just now, straight at the API. If that came back refused, nothing on this page
+        // should be claiming the shop is ready to send.
+        $test = json_decode((string)Settings::get('wa_last_test', ''), true);
+        if (is_array($test) && isset($test['ok'])) {
+            $when = isset($test['at']) ? ' (' . fmt_date((string)$test['at'], true) . ')' : '';
+            $add('Last test send' . $when, (bool)$test['ok'],
+                (bool)$test['ok']
+                    ? 'Accepted by the server, to ' . (string)($test['to'] ?? '') . '.'
+                    : mb_substr((string)($test['response'] ?? 'Refused.'), 0, 400));
+        }
+
+        // "Ready to send" has to mean every check that matters actually passed. It used to
+        // be worked out from two variables that only exist on the old api.php path, so a
+        // v1 shop with no number linked was told it was ready while the list underneath
+        // said the opposite — and nobody could see why messages were not going.
+        $ok = true;
+        foreach ($checks as $c) {
+            if (!$c['ok'] && $c['level'] === 'danger') {
+                $ok = false;
+                break;
+            }
+        }
         return ['ok' => $ok, 'checks' => $checks, 'counts' => $counts];
     }
 

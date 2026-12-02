@@ -1,9 +1,8 @@
 {
-    "version": "2.15.0",
+    "version": "2.15.1",
     "released_at": "2026-12-02",
     "changelog": [
-        "Cron Jobs now explains how to actually get it running, with the two ways hosting offers — a scheduled task in the control panel, or a web address for hosts that only do \"URL cron\".",
-        "New: Test this address. It opens the cron address the way your hosting would and tells you whether a tick was recorded, so the address is proved rather than pasted and hoped for.",
-        "The page now says plainly what is waiting on the cron and what is not: WhatsApp messages are not — with Auto-send on they go immediately. The cron is for overdue alerts, reminders, the daily summary, the nightly backup and housekeeping."
+        "Cron Jobs now spells out every box of the hosting panel's form, including Execute user — which must be www, not the root the panel offers by default. It also tells you which user this website is actually running as, so the answer is right for your server rather than a guess.",
+        "New check: if the scheduled task has been running as root, the files it creates end up owned by root and the website can no longer write them — backups stop being prunable and logging stops, with nothing on screen to say so. The page now detects exactly that, names the files and their owner, and gives the one command that hands them back."
     ]
 }

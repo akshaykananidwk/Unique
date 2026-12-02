@@ -249,6 +249,28 @@ $failedCount = count(array_filter($jobs, fn($j) => $j['last_status'] === 'failed
   <?php endif; ?>
 </div></div>
 
+<?php // If this is showing, the scheduled task is running as the wrong user. Worth saying
+// loudly, because every symptom it causes is a silent one. ?>
+<?php if (!empty($health['writability'])): ?>
+<div class="alert alert-danger">
+  <h6 class="alert-heading mb-1"><i class="bi bi-exclamation-octagon"></i> The cron is running as the wrong user</h6>
+  <p class="small mb-2">
+    These were created by the scheduled task, and this website can no longer write them:
+  </p>
+  <ul class="small mb-2">
+    <?php foreach ($health['writability'] as $w): ?>
+      <li><code><?= e($w['path']) ?></code> — owned by <strong><?= e($w['owner']) ?></strong></li>
+    <?php endforeach; ?>
+  </ul>
+  <p class="small mb-0">
+    In your hosting panel, edit the scheduled task and set <strong>Execute user</strong> to
+    <code>www</code>, then have the ownership handed back:<br>
+    <code>chown -R www:www <?= e(BASE_PATH) ?>/storage <?= e(BASE_PATH) ?>/backups</code><br>
+    Until that is done, backups cannot be pruned and nothing is being written to the log.
+  </p>
+</div>
+<?php endif; ?>
+
 <!-- ------------------------------------------------------------- server setup -->
 <div class="card"><div class="card-body">
   <h6>Getting it running</h6>
@@ -264,15 +286,28 @@ $failedCount = count(array_filter($jobs, fn($j) => $j['last_status'] === 'failed
         <div class="fw-semibold mb-1">1. If you can reach the server&rsquo;s cron</div>
         <p class="small text-muted mb-2">
           Most Indian hosting uses a control panel (aaPanel, cPanel, Plesk) with a
-          <em>Cron</em> or <em>Scheduled tasks</em> page. Add one task there: run
-          <strong>every minute</strong>, of type <em>Shell script</em>, with this as the command.
+          <em>Cron</em> or <em>Scheduled tasks</em> page. Add one task there:
         </p>
-        <pre class="bg-body-secondary p-2 rounded small mb-2" style="white-space:pre-wrap;word-break:break-all"><?= e($cronCommand) ?></pre>
+        <table class="table table-sm small mb-2">
+          <tr><td class="text-muted" style="width:8.5rem">Task type</td><td>Shell script</td></tr>
+          <tr><td class="text-muted">Run every</td><td>1 minute</td></tr>
+          <?php // The panel offers root by default and root is the wrong answer here. ?>
+          <tr><td class="text-muted">Execute user</td>
+              <td><strong>www</strong> <span class="text-danger">— not root</span></td></tr>
+          <tr><td class="text-muted">Command</td>
+              <td><code style="word-break:break-all"><?= e($cronCommand) ?></code></td></tr>
+        </table>
         <p class="small text-muted mb-0">
-          Some panels ask for the schedule in boxes instead of the <code>* * * * *</code> part —
-          then paste only the part after it, and set the schedule to every minute (N = 1).
-          If PHP is somewhere else on your server, the panel usually knows its own path;
-          <code>/usr/bin/php</code> is the usual one.
+          <strong>The execute user matters.</strong> Run it as <code>root</code> and the task works,
+          but every file it creates — the backups, the logs — ends up owned by root, and this
+          website, which runs as <code>www</code>, can no longer write them. Backups stop being
+          prunable and logging stops, with nothing on screen to say so.
+          <?php if (function_exists('posix_getpwuid') && function_exists('posix_geteuid')):
+            $me = posix_getpwuid(posix_geteuid()); ?>
+            This website is currently running as <code><?= e((string)($me['name'] ?? 'unknown')) ?></code>.
+          <?php endif; ?>
+          If the panel wants the schedule in boxes rather than as <code>* * * * *</code>, paste only
+          the part after it. <code>/usr/bin/php</code> is the usual path.
         </p>
       </div>
     </div>

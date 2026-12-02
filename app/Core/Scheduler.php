@@ -190,6 +190,44 @@ class Scheduler
     }
 
     /** Human summary of the whole scheduler, for the admin panel. */
+    /**
+     * Files the cron writes that the website can no longer write itself.
+     *
+     * On a control panel the scheduled task asks which user to run as, and "root" is
+     * usually the default. Pick it and the tick works — but every file it touches comes
+     * out owned by root, and the website, which runs as www, then cannot write them. The
+     * lock file stops being lockable, logging stops appending, and backups pile up that
+     * the Backups page cannot prune or download. None of it announces itself, because
+     * each of those failures is a silent one by design.
+     *
+     * So check the three places a tick writes and report whichever the web user has lost.
+     *
+     * @return array<int,array{path:string,owner:string}>
+     */
+    public static function writabilityIssues(): array
+    {
+        $paths = [
+            BASE_PATH . '/storage/cron.lock',
+            BASE_PATH . '/storage/logs',
+            BASE_PATH . '/backups',
+        ];
+        $issues = [];
+        foreach ($paths as $path) {
+            if (!file_exists($path) || is_writable($path)) {
+                continue;
+            }
+            $owner = 'another user';
+            if (function_exists('posix_getpwuid') && function_exists('fileowner')) {
+                $info = @posix_getpwuid((int)@fileowner($path));
+                if (!empty($info['name'])) {
+                    $owner = (string)$info['name'];
+                }
+            }
+            $issues[] = ['path' => str_replace(BASE_PATH . '/', '', $path), 'owner' => $owner];
+        }
+        return $issues;
+    }
+
     public static function health(): array
     {
         $lastTick = (string)Settings::get('cron_last_tick_at', '');
@@ -224,9 +262,18 @@ class Scheduler
             $note = 'Running normally. Last tick ' . self::ago($ago) . ' ago.';
         }
 
+        // A tick running as the wrong user is worse than one not running at all: the page
+        // goes green while backups and logs quietly stop working.
+        $writability = self::writabilityIssues();
+        if ($writability && in_array($state, ['ok', 'failing'], true)) {
+            $state = 'failing';
+            $note = 'Running, but the cron is writing files the website cannot — check the execute user.';
+        }
+
         return [
             'state' => $state,
             'note' => $note,
+            'writability' => $writability,
             'last_tick_at' => $lastTick,
             'tick_count' => Settings::getInt('cron_tick_count', 0),
             'jobs_total' => count($jobs),

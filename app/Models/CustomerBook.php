@@ -230,6 +230,83 @@ class CustomerBook
         ], ['id' => (int)$contact['customer_id']]);
     }
 
+    /**
+     * One search box for the whole customer book.
+     *
+     * At the counter nobody knows in advance which of the three things they have. Sometimes
+     * it is the firm ("Uma Palace"), sometimes the person who rang ("Vishvesh"), and
+     * sometimes only a number off a missed call. Making them choose a field first is
+     * making them answer a question about our database instead of about their customer.
+     *
+     * So all three are searched at once and each row comes back with everything the order
+     * form needs to fill itself in — the firm, the person, the number, the address, the
+     * GSTIN, how much is outstanding — so that picking a row is the whole job.
+     *
+     * One row per person, not per firm: the same man under two firms is two rows, because
+     * which firm the bill goes to is a real decision and must not be guessed.
+     *
+     * @param string $term a company name, a person's name, or any part of a phone number
+     * @return array<int,array<string,mixed>>
+     */
+    public static function find(string $term, int $limit = 12): array
+    {
+        $term = trim($term);
+        if (mb_strlen($term) < 2) {
+            return [];
+        }
+        $like = '%' . $term . '%';
+
+        // A number arrives in every shape: "98765 43210", "+91 98765 43210", "098765…".
+        // The form promises all three are fine, so the search has to honour that promise.
+        // A complete number is normalised exactly as local_phone() does; anything shorter
+        // is treated as a partial, because the counter often has only the last few digits.
+        $digits = preg_replace('/\D+/', '', $term) ?? '';
+        $phoneLike = null;
+        if ($digits !== '') {
+            $full = local_phone($digits);
+            $phoneLike = '%' . ($full ?? ltrim($digits, '0')) . '%';
+        }
+
+        $sql =
+            'SELECT cc.id             AS contact_id,
+                    cc.name           AS contact_name,
+                    cc.phone          AS contact_phone,
+                    cc.designation,
+                    cc.is_primary,
+                    c.id              AS customer_id,
+                    c.name            AS customer_name,
+                    c.phone           AS customer_phone,
+                    c.address, c.city, c.gstin, c.is_blocked,
+                    (SELECT COUNT(*) FROM `' . tbl('customer_contacts') . '` c2
+                      WHERE c2.customer_id = c.id AND c2.deleted_at IS NULL) AS contact_count,
+                    (SELECT COUNT(*) FROM `' . tbl('orders') . '` o
+                      WHERE o.customer_id = c.id AND o.deleted_at IS NULL) AS order_count,
+                    (SELECT COALESCE(SUM(o.balance_amount), 0) FROM `' . tbl('orders') . '` o
+                      WHERE o.customer_id = c.id AND o.deleted_at IS NULL) AS outstanding,
+                    (SELECT MAX(o.order_date) FROM `' . tbl('orders') . '` o
+                      WHERE o.customer_id = c.id AND o.deleted_at IS NULL) AS last_order_date,
+                    CASE WHEN ? IS NOT NULL AND REPLACE(REPLACE(cc.phone, \' \', \'\'), \'-\', \'\') LIKE ? THEN 1 ELSE 0 END AS hit_phone,
+                    CASE WHEN cc.name LIKE ? THEN 1 ELSE 0 END AS hit_person,
+                    CASE WHEN c.name  LIKE ? THEN 1 ELSE 0 END AS hit_company
+               FROM `' . tbl('customer_contacts') . '` cc
+               JOIN `' . tbl('customers') . '` c ON c.id = cc.customer_id
+              WHERE cc.deleted_at IS NULL AND c.deleted_at IS NULL
+                AND (c.name LIKE ? OR cc.name LIKE ?'
+            . ($phoneLike !== null ? ' OR REPLACE(REPLACE(cc.phone, \' \', \'\'), \'-\', \'\') LIKE ?' : '')
+            . ')'
+            // A number typed in full is almost always the one wanted, then the firm, then
+            // the person; within that, whoever the shop deals with most.
+            . ' ORDER BY hit_phone DESC, hit_company DESC, cc.is_primary DESC,
+                         order_count DESC, c.name, cc.name
+                LIMIT ' . (int)$limit;
+
+        $params = [$phoneLike, $phoneLike, $like, $like, $like, $like];
+        if ($phoneLike !== null) {
+            $params[] = $phoneLike;
+        }
+        return DB::all($sql, $params);
+    }
+
     /** Companies matching a typed name, for the "add to an existing customer" picker. */
     public static function search(string $term, int $limit = 20): array
     {

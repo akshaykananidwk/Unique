@@ -196,6 +196,8 @@ $router->get('/notifications', 'NotificationController@index');
 $router->post('/notifications/read', 'NotificationController@markRead');
 $router->get('/api/customer-lookup', 'ApiController@customerLookup');
 $router->get('/api/customer-search', 'ApiController@customerSearch');
+// One box for the order form: company name, contact person or phone, all at once.
+$router->get('/api/customer-find', 'ApiController@customerFind');
 $router->get('/api/category-options/{id}', 'ApiController@categoryOptions');
 $router->get('/api/item-options/{id}', 'ApiController@itemOptions');
 $router->post('/api/calc-price', 'ApiController@calcPrice');

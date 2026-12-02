@@ -561,3 +561,22 @@ tr.row-amber td { background: rgba(255, 193, 7, .12) !important; }
   border-top: 1px solid var(--bs-border-color); padding-top: .6rem;
 }
 .kp-peek-actions .btn { font-size: .76rem; }
+
+/* ------------------------------------------------- customer search suggestions
+   The dropdown under the Contact Person and Mobile Number boxes on the order form. */
+.kp-find-results {
+  z-index: 30; max-height: 17rem; overflow-y: auto;
+  border: 1px solid var(--bs-border-color); border-radius: .375rem;
+  /* Wider than the box it hangs under: the column is a quarter of the row, which is not
+     enough to read a firm name and a number on one line. Capped so it still fits a phone. */
+  min-width: min(24rem, calc(100vw - 2rem));
+}
+.kp-find-results .list-group-item { padding: .4rem .6rem; }
+.kp-find-results .list-group-item + .list-group-item { border-top-width: 1px; }
+/* Name and firm on the left, number hard right on the same line; the number must not be
+   pushed onto its own row by a long firm name, and a long name wraps rather than shoving
+   the number out of the box. */
+.kp-find-line { display: flex; align-items: baseline; gap: .5rem; }
+.kp-find-who { min-width: 0; }
+.kp-find-num { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.kp-find-meta { display: block; }

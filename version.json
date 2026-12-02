@@ -1,18 +1,10 @@
 {
-    "version": "2.11.0",
-    "released_at": "2026-12-01",
+    "version": "2.12.0",
+    "released_at": "2026-12-02",
     "changelog": [
-        "The public site is ready to be launched. Every page now carries a proper title, description, canonical address and share image, and tells Google about the shop — its address, phone and opening hours — so it can appear in a local search.",
-        "New: a Privacy Policy and a Terms & Conditions page, both linked from the footer of every page.",
-        "New: robots.txt and sitemap.xml, built from the catalogue itself, so Google is told about every product page and kept away from carts, tracking links and the admin.",
-        "New: Google Analytics and Search Console can be set up in Settings. Analytics only runs after the visitor presses Accept on the cookie banner; press Decline and the script is never loaded at all.",
-        "New: spam protection on the public forms — a hidden trap field and a timer, always on, plus optional Cloudflare Turnstile or Google reCAPTCHA.",
-        "New: forms now check a mobile number as it is typed, using exactly the same rule the server uses.",
-        "The site now insists on HTTPS, compresses what it sends (about three quarters smaller) and lets browsers keep pictures and styles. On a slow 4G connection the home page now shows its main content in 0.8 seconds instead of 2.6.",
-        "Pictures uploaded for the catalogue are shrunk and converted to WebP — a three megabyte phone photo becomes about a hundred kilobytes.",
-        "Fixed: on a phone, the product page hung twelve pixels off both edges of the screen.",
-        "Fixed: link text and muted text were just below the contrast the accessibility standard asks for, and white text on the hero could be hard to read depending on the brand colour chosen.",
-        "Fixed: the Not Found page was a dead end. It now offers the way home, the rate list, order tracking and WhatsApp.",
-        "Security: .git, .env, backups and developer files can no longer be fetched from the live site."
+        "New: point at any order in the Orders list and the whole order appears beside it — what is in it, where each job has reached, who has it, what is paid, and at the top, what is actually left to do about it. Open, Job card, Edit, Take payment and WhatsApp are on the card, so a row can be dealt with without leaving the list.",
+        "New: on the New Order form, the contact person's name now comes first and the mobile number after it. Both boxes search the whole customer book — type a firm, a person, or any part of a number, and the matches appear as you type. Choosing one fills in the firm, the person, the number, the address and the GSTIN together.",
+        "A number typed with spaces, +91 or a leading 0 is now found by the search as well, and the box tidies it to the number that will actually be saved.",
+        "A number already known still fills the form by itself, and a mobile used by two firms still asks which firm the bill is for — unchanged."
     ]
 }

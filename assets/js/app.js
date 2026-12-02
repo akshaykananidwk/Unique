@@ -336,6 +336,9 @@
     setVal('customer_address', m.customer.address || '');
     setVal('customer_gstin', m.customer.gstin || '');
     if (m.contact && m.contact.name) setVal('contact_name', m.contact.name);
+    // Show the number the way it is actually stored. Somebody who typed "0 96242 99090"
+    // should see "9624299090" once it is recognised, not wonder which one was saved.
+    if (m.contact && m.contact.phone) setVal('customer_phone', m.contact.phone);
     const person = m.contact ? esc(m.contact.name) : '';
     customerBadge.innerHTML = m.customer.is_blocked == 1
       ? '<span class="badge bg-danger">BLOCKED customer</span>'
@@ -395,6 +398,123 @@
       const nameEl = document.getElementById('customer_name');
       if (nameEl) nameEl.focus();
     }
+  });
+
+  /* ---------------------------------------------- one search box for the customer book
+     Both the Contact Person box and the Mobile Number box search the same thing: a firm,
+     a person, or any part of a number. At the counter nobody knows in advance which of
+     the three they have — somebody says "Jignesh from Uma Palace" or reads out a missed
+     call — and making them pick a field first is making them answer a question about our
+     database instead of about their customer.
+
+     Picking a suggestion fills in the firm, the person, the number, the address and the
+     GSTIN together, because those are one fact, not five.
+
+     Typing a full number still does exactly what it always did (see below), including
+     asking which firm when one mobile runs two of them. This only adds a way in. */
+  const fillFromRow = row => {
+    state.customerId = Number(row.customer_id);
+    setVal('customer_id', row.customer_id);
+    setVal('customer_name', row.customer_name);
+    setVal('customer_address', row.address || '');
+    setVal('customer_gstin', row.gstin || '');
+    setVal('contact_name', row.contact_name || '');
+    setVal('customer_phone', row.contact_phone || '');
+    if (newCustomerFields) newCustomerFields.classList.add('d-none');
+    const picker = document.getElementById('firmPicker');
+    if (picker) picker.innerHTML = '';
+    if (customerBadge) {
+      customerBadge.innerHTML = Number(row.is_blocked) === 1
+        ? '<span class="badge bg-danger">BLOCKED customer</span>'
+        : '<span class="badge bg-primary">' + esc(row.customer_name) + '</span> ' +
+          (row.contact_name ? '<span class="badge bg-secondary">' + esc(row.contact_name) + '</span> ' : '') +
+          (Number(row.contact_count) > 1 ? '<span class="badge bg-light text-dark">' + row.contact_count + ' contacts</span> ' : '') +
+          '<span class="badge bg-success">' + row.order_count + ' past orders</span> ' +
+          (Number(row.outstanding) > 0 ? '<span class="badge bg-warning text-dark">Outstanding ' + money(row.outstanding) + '</span>' : '');
+    }
+  };
+
+  document.querySelectorAll('.kp-find input[data-find]').forEach(box => {
+    const list = box.parentNode.querySelector('.kp-find-results');
+    if (!list) return;
+    let timer, rows = [], active = -1;
+
+    const close = () => { list.classList.add('d-none'); active = -1; };
+    const draw = () => {
+      if (!rows.length) {
+        list.innerHTML = '<div class="list-group-item small text-muted">'
+          + 'No match — fill in the new customer below.</div>';
+      } else {
+        list.innerHTML = rows.map((r, i) => {
+          // Lead with whichever of the three actually matched, so the reason a row is
+          // being offered is the first thing read.
+          const head = Number(r.hit_person) && r.contact_name ? esc(r.contact_name) : esc(r.customer_name);
+          const tail = Number(r.hit_person) && r.contact_name ? esc(r.customer_name) : esc(r.contact_name || '');
+          return '<button type="button" class="list-group-item list-group-item-action kp-find-row'
+            + (i === active ? ' active' : '') + '" data-i="' + i + '">'
+            + '<span class="kp-find-line">'
+            +   '<span class="kp-find-who fw-semibold">' + head + '</span>'
+            +   '<span class="kp-find-num small text-muted">' + esc(r.contact_phone || '') + '</span>'
+            + '</span>'
+            + '<span class="kp-find-meta small text-muted">'
+            + (tail && tail !== head ? esc(tail) + ' · ' : '')
+            + (r.city ? esc(r.city) + ' · ' : '')
+            + r.order_count + ' order' + (Number(r.order_count) === 1 ? '' : 's')
+            + (Number(r.outstanding) > 0 ? ' · due ' + money(r.outstanding) : '')
+            + (Number(r.is_blocked) === 1 ? ' · <span class="text-danger">BLOCKED</span>' : '')
+            + '</span></button>';
+        }).join('');
+      }
+      list.classList.remove('d-none');
+    };
+
+    box.addEventListener('input', () => {
+      clearTimeout(timer);
+      const q = box.value.trim();
+      if (q.length < 2) { close(); return; }
+      // A complete number is handled by the lookup below, which fills the form on its own
+      // and raises the firm picker when one mobile runs two firms. Showing a dropdown as
+      // well would be two ways to do the same thing, one of them redundant. The dropdown
+      // is for a partial number, or for a name.
+      if (box.dataset.find === 'phone' && localPhone(q)) { close(); return; }
+      timer = setTimeout(async () => {
+        const data = await kpFetch(window.KP.adminUrl + '/api/customer-find?q=' + encodeURIComponent(q));
+        rows = (data && data.results) || [];
+        active = -1;
+        draw();
+      }, 220);
+    });
+
+    // Arrow keys and Enter, so a whole order can be taken without touching the mouse.
+    box.addEventListener('keydown', e => {
+      if (list.classList.contains('d-none') || !rows.length) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        active = e.key === 'ArrowDown'
+          ? Math.min(active + 1, rows.length - 1)
+          : Math.max(active - 1, 0);
+        draw();
+        const el = list.querySelector('.kp-find-row.active');
+        if (el) el.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter' && active >= 0) {
+        e.preventDefault();
+        fillFromRow(rows[active]);
+        close();
+      } else if (e.key === 'Escape') {
+        close();
+      }
+    });
+
+    list.addEventListener('click', e => {
+      const btn = e.target.closest('.kp-find-row');
+      if (!btn) return;
+      fillFromRow(rows[parseInt(btn.dataset.i, 10)]);
+      close();
+    });
+
+    document.addEventListener('click', e => {
+      if (!box.contains(e.target) && !list.contains(e.target)) close();
+    });
   });
 
   if (phoneInput) phoneInput.addEventListener('input', async () => {

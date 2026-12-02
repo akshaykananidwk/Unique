@@ -65,6 +65,18 @@ class ApiController extends Controller
         json_response(['ok' => true, 'results' => CustomerBook::search((string)($_GET['q'] ?? ''))]);
     }
 
+    /**
+     * The one search box on the order form: a company, a person, or a number.
+     *
+     * Returns a row per person with everything the form needs, so choosing one fills in
+     * the firm, the contact, the number, the address and the GSTIN in a single step.
+     */
+    public function customerFind(): void
+    {
+        Acl::require('customer.view');
+        json_response(['ok' => true, 'results' => CustomerBook::find((string)($_GET['q'] ?? ''))]);
+    }
+
     /** A category's question set + how its lines are calculated, for the order form. */
     public function categoryOptions(string $id): void
     {

@@ -13,20 +13,34 @@
   <!-- Step 1: Customer -->
   <div class="card mb-3"><div class="card-body">
     <h6 class="text-uppercase text-muted small">Step 1 — Customer</h6>
+    <?php // The person's name comes first, because that is what the counter has: somebody
+    // says "Jignesh from Uma Palace". Both this box and the number below search the whole
+    // customer book — a firm, a person or a number, whichever you happen to have — and
+    // picking a suggestion fills in the rest of the order. ?>
     <div class="row g-2">
       <div class="col-md-3">
-        <label class="form-label">Mobile Number *</label>
-        <input type="tel" id="customer_phone" name="customer_phone" class="form-control"
-               inputmode="tel" required placeholder="e.g. 98765 43210 / +91…" autofocus
-               value="<?= e(old('customer_phone')) ?>">
-        <div class="form-text">Spaces, +91 or a leading 0 are fine.</div>
-        <div id="customerBadge" class="mt-1 small"></div>
+        <?php // No asterisk: OrderService falls back to the firm's own name when no person
+        // is named, so marking it required here would be a promise the save does not keep. ?>
+        <label class="form-label" for="contact_name">Contact Person / Firm</label>
+        <div class="position-relative kp-find">
+          <input id="contact_name" name="contact_name" class="form-control" autocomplete="off"
+                 data-find="name" autofocus
+                 placeholder="Name or firm — start typing" value="<?= e(old('contact_name')) ?>">
+          <div class="list-group position-absolute w-100 shadow kp-find-results d-none"></div>
+        </div>
+        <div class="form-text">Type a person or a firm — matches appear as you type.</div>
       </div>
       <div class="col-md-3">
-        <label class="form-label">Contact Person</label>
-        <input id="contact_name" name="contact_name" class="form-control" value="<?= e(old('contact_name')) ?>"
-               placeholder="Who gave the work">
-        <div class="form-text">The person at this number.</div>
+        <label class="form-label" for="customer_phone">Mobile Number *</label>
+        <div class="position-relative kp-find">
+          <input type="tel" id="customer_phone" name="customer_phone" class="form-control"
+                 inputmode="tel" required autocomplete="off" data-find="phone"
+                 placeholder="e.g. 98765 43210 / +91…"
+                 value="<?= e(old('customer_phone')) ?>">
+          <div class="list-group position-absolute w-100 shadow kp-find-results d-none"></div>
+        </div>
+        <div class="form-text">Spaces, +91 or a leading 0 are fine.</div>
+        <div id="customerBadge" class="mt-1 small"></div>
       </div>
       <div class="col-md-3">
         <label class="form-label">Job No</label>

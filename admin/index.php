@@ -154,6 +154,9 @@ $router->post('/whatsapp/templates/{id}', 'WhatsappController@saveTemplate');
 $router->get('/whatsapp/logs', 'WhatsappController@logs');
 $router->post('/whatsapp/logs/{id}/resend', 'WhatsappController@resend');
 $router->post('/whatsapp/logs/resend-failed', 'WhatsappController@resendFailed');
+// Clearing the queue out: one message, or all of a given status.
+$router->post('/whatsapp/logs/{id}/delete', 'WhatsappController@deleteMessage');
+$router->post('/whatsapp/logs/delete-many', 'WhatsappController@deleteMessages');
 $router->get('/whatsapp/inbound', 'WhatsappController@inbound');
 
 // Users / roles  (single shop — branches were removed)

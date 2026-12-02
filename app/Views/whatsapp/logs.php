@@ -11,6 +11,20 @@ $statusColors = ['pending' => 'secondary', 'processing' => 'info', 'sent' => 'su
     <form method="post" action="<?= e(admin_url('whatsapp/logs/resend-failed')) ?>" data-confirm="Re-queue ALL failed messages?">
       <?= Csrf::field() ?><button class="btn btn-warning btn-sm"><i class="bi bi-arrow-repeat"></i> Resend all failed</button>
     </form>
+    <?php // Every failed row keeps the status panel amber and sits in "Resend all failed",
+    // so an old batch hides whatever failed this morning. Clearing them out is the fix. ?>
+    <form method="post" action="<?= e(admin_url('whatsapp/logs/delete-many')) ?>"
+          data-confirm="Delete all FAILED messages for good? They cannot be sent afterwards.">
+      <?= Csrf::field() ?><input type="hidden" name="status" value="failed">
+      <input type="hidden" name="back" value="<?= e($_SERVER['REQUEST_URI'] ?? '') ?>">
+      <button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i> Delete all failed</button>
+    </form>
+    <form method="post" action="<?= e(admin_url('whatsapp/logs/delete-many')) ?>"
+          data-confirm="Clear the record of messages that were already sent?">
+      <?= Csrf::field() ?><input type="hidden" name="status" value="sent">
+      <input type="hidden" name="back" value="<?= e($_SERVER['REQUEST_URI'] ?? '') ?>">
+      <button class="btn btn-outline-secondary btn-sm"><i class="bi bi-eraser"></i> Clear sent</button>
+    </form>
     <?php endif; ?>
   </div>
 </div>
@@ -43,10 +57,24 @@ $statusColors = ['pending' => 'secondary', 'processing' => 'info', 'sent' => 'su
         <?php if ((int)$r['attempts'] > 0): ?><small class="text-muted">×<?= (int)$r['attempts'] ?></small><?php endif; ?></td>
       <td data-label="When" class="small"><?= e(fmt_date($r['sent_at'] ?: $r['scheduled_at'], true)) ?></td>
       <td data-label="">
-        <?php if (Acl::can('whatsapp.resend') && in_array($r['status'], ['failed', 'sent', 'cancelled'], true)): ?>
-        <form method="post" action="<?= e(admin_url('whatsapp/logs/' . $r['id'] . '/resend')) ?>">
-          <?= Csrf::field() ?><button class="btn btn-sm btn-outline-warning" title="Resend"><i class="bi bi-arrow-repeat"></i></button>
-        </form>
+        <?php if (Acl::can('whatsapp.resend')): ?>
+        <div class="d-flex gap-1">
+          <?php if (in_array($r['status'], ['failed', 'sent', 'cancelled'], true)): ?>
+          <form method="post" action="<?= e(admin_url('whatsapp/logs/' . $r['id'] . '/resend')) ?>">
+            <?= Csrf::field() ?><button class="btn btn-sm btn-outline-warning" title="Send this again"><i class="bi bi-arrow-repeat"></i></button>
+          </form>
+          <?php endif; ?>
+          <?php // Pending rows are left alone: those have not been tried yet, and deleting
+          // one would quietly lose a message somebody is waiting for. ?>
+          <?php if ($r['status'] !== 'pending'): ?>
+          <form method="post" action="<?= e(admin_url('whatsapp/logs/' . $r['id'] . '/delete')) ?>"
+                data-confirm="Delete this message to <?= e($r['to_number']) ?>?">
+            <?= Csrf::field() ?>
+            <input type="hidden" name="back" value="<?= e($_SERVER['REQUEST_URI'] ?? '') ?>">
+            <button class="btn btn-sm btn-outline-danger" title="Delete"><i class="bi bi-trash"></i></button>
+          </form>
+          <?php endif; ?>
+        </div>
         <?php endif; ?>
       </td>
     </tr>

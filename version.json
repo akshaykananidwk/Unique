@@ -1,8 +1,8 @@
 {
-    "version": "2.15.1",
+    "version": "2.16.0",
     "released_at": "2026-12-02",
     "changelog": [
-        "Cron Jobs now spells out every box of the hosting panel's form, including Execute user — which must be www, not the root the panel offers by default. It also tells you which user this website is actually running as, so the answer is right for your server rather than a guess.",
-        "New check: if the scheduled task has been running as root, the files it creates end up owned by root and the website can no longer write them — backups stop being prunable and logging stops, with nothing on screen to say so. The page now detects exactly that, names the files and their owner, and gives the one command that hands them back."
+        "Fixed the reason messages were failing: when the shop phone is offline the API refuses an immediate send and says so — \"send without instant to queue it\". The system now does exactly that on being told the phone is away, so WhatsApp holds the message and delivers it when the phone reconnects, instead of the message failing and eventually giving up.",
+        "New: messages can now be deleted. There is a bin on each row, and \"Delete all failed\" and \"Clear sent\" at the top of WhatsApp → Logs. Messages still waiting to go have no delete button, so one cannot be lost by accident."
     ]
 }

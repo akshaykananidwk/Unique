@@ -198,6 +198,27 @@ class Whatsapp
                 return ['ok' => false, 'response' => 'No WhatsApp number is linked yet. Settings → WhatsApp → Connect.'];
             }
             $r = WaApi::send($number, $message, $mediaUrl);
+
+            // The shop phone drops off constantly — switched off, out of data, WhatsApp Web
+            // logged out overnight — and `instant` means "deliver now or fail". The API
+            // says so itself and names the remedy: "Send without instant to queue it."
+            // Without this, a phone that is briefly away turns a customer's proof link
+            // into a failed row that nobody reads. With it, the API holds the message and
+            // delivers it when the phone comes back, which is what the shop wanted anyway.
+            if (!$r['ok'] && $r['code'] === 'device_offline') {
+                $queued = WaApi::send($number, $message, $mediaUrl, false);
+                if ($queued['ok']) {
+                    return [
+                        'ok' => true,
+                        'response' => 'the phone is offline, so WhatsApp is holding this and will '
+                            . 'deliver it when the phone reconnects'
+                            . (isset($queued['data']['ids'][0]) ? ' (#' . $queued['data']['ids'][0] . ')' : ''),
+                    ];
+                }
+                // Report the second answer: the first one is now the less useful of the two.
+                $r = $queued;
+            }
+
             if ($r['ok']) {
                 return [
                     'ok' => true,

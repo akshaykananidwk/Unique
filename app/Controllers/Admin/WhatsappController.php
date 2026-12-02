@@ -353,6 +353,60 @@ class WhatsappController extends Controller
         redirect(admin_url('whatsapp/logs'));
     }
 
+    /**
+     * Throw away one message from the queue.
+     *
+     * A failed row is not just clutter: every one of them keeps the status panel amber and
+     * sits in "Retry failed", so a batch that failed for a reason long since fixed hides
+     * whatever failed this morning. Once a message is stale — a proof link for a job that
+     * went out last week — the honest thing is to be able to drop it.
+     */
+    public function deleteMessage(string $id): void
+    {
+        Acl::require('whatsapp.resend');
+        $row = DB::get('SELECT to_number, status FROM `' . tbl('whatsapp_queue') . '` WHERE id = ?', [(int)$id]);
+        if (!$row) {
+            flash('danger', 'That message is no longer in the queue.');
+            redirect(admin_url('whatsapp/logs'));
+        }
+        DB::run('DELETE FROM `' . tbl('whatsapp_queue') . '` WHERE id = ?', [(int)$id]);
+        Logger::activity('whatsapp', 'delete', null, (int)$id,
+            'Deleted a ' . $row['status'] . ' message to ' . $row['to_number']);
+        flash('success', 'Message deleted.');
+        $this->backToLogs();
+    }
+
+    /**
+     * Clear out messages in bulk — by default the ones that gave up.
+     *
+     * Deliberately not offered for anything still pending: those have not been tried yet
+     * and deleting one would quietly lose a message somebody is expecting.
+     */
+    public function deleteMessages(): void
+    {
+        Acl::require('whatsapp.resend');
+        $status = (string)($_POST['status'] ?? 'failed');
+        if (!in_array($status, ['failed', 'sent', 'cancelled'], true)) {
+            flash('danger', 'Only failed, sent or cancelled messages can be cleared in bulk.');
+            redirect(admin_url('whatsapp/logs'));
+        }
+        $count = DB::run(
+            'DELETE FROM `' . tbl('whatsapp_queue') . '` WHERE status = ?',
+            [$status]
+        )->rowCount();
+        Logger::activity('whatsapp', 'delete_bulk', null, null, "Deleted $count $status message(s)");
+        flash('success', $count > 0
+            ? "Deleted $count $status message(s)."
+            : "There were no $status messages to delete.");
+        $this->backToLogs();
+    }
+
+    /** Back to the logs page the user was looking at, filters and all. */
+    private function backToLogs(): void
+    {
+        redirect(safe_back($_POST['back'] ?? '', admin_url('whatsapp/logs')));
+    }
+
     public function resendFailed(): void
     {
         Acl::require('whatsapp.resend');

@@ -1,8 +1,11 @@
 {
-    "version": "2.14.0",
+    "version": "2.14.1",
     "released_at": "2026-12-02",
     "changelog": [
-        "The Category box on Add Item can now be typed into. Type LED and LED Boards comes up; type board and you get Boards, Light Board and anything else with board in the name — it matches any part of the name, not just the start, and capitals make no difference. Arrow keys and Enter work, so an item can be added without the mouse.",
-        "New category: Other — for work that fits nothing else. It can be charged by the piece, by foot × foot or by inch × inch; choose which under Component after picking it."
+        "Fixed: \"Job card sent to ... on WhatsApp\" was shown as soon as the message was written to the sending queue, before anything had been sent. If the send then failed, the screen had already said it had gone. The button now sends the message there and then and reports what actually happened — green only when WhatsApp took it, and red with the server's own reason when it did not.",
+        "The success message now says \"accepted by WhatsApp\" rather than \"sent\", because those are not the same thing: the server can take a message and still not deliver it if the linked phone has dropped off. It says where to look if it does not arrive.",
+        "The same fix applies to the \"Tracking link only\" button.",
+        "New check: if a number was linked by QR but the API is still set to \"Old api.php\", nothing is sent through it at all — while the Connect panel shows a happily linked number. The status panel now names this, and so does the error on the button, with the exact setting to change.",
+        "A message that fails this way stays in the queue with its reason recorded and is retried, as before."
     ]
 }

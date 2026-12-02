@@ -1048,22 +1048,9 @@ class OrderController extends Controller
             redirect($back);
         }
 
-        $before = (int)DB::val(
-            'SELECT COUNT(*) FROM `' . tbl('whatsapp_queue') . '` WHERE ref_type = ? AND ref_id = ?',
-            ['order', (int)$order['id']]
-        );
-        WaEvents::jobCard($order);
-        $after = (int)DB::val(
-            'SELECT COUNT(*) FROM `' . tbl('whatsapp_queue') . '` WHERE ref_type = ? AND ref_id = ?',
-            ['order', (int)$order['id']]
-        );
+        $ids = WaEvents::jobCard($order);
 
-        if ($after > $before) {
-            Logger::activity('order', 'job_card_whatsapp', 'order', (int)$order['id'],
-                'Job card sent to ' . $customer['name'] . ' on WhatsApp');
-            flash('success', 'Job card sent to ' . e((string)$customer['name'])
-                . ' on WhatsApp (' . e((string)$customer['phone']) . ').');
-        } else {
+        if (!$ids) {
             // Nothing queued means the template is off or has no recipient — say which,
             // because "nothing happened" is the least useful thing a screen can do.
             $tpl = DB::get('SELECT is_active FROM `' . tbl('whatsapp_templates') . '` WHERE code = ?', ['job_card_customer']);
@@ -1071,7 +1058,37 @@ class OrderController extends Controller
                 ? 'The "Job card to customer" message is missing from WhatsApp → Templates.'
                 : ((int)$tpl['is_active'] === 0
                     ? 'The "Job card to customer" message is switched off — turn it on under WhatsApp → Templates.'
-                    : 'Could not queue the job card. Check Settings → WhatsApp for the reason.'));
+                    : 'Could not prepare the job card. Check Settings → WhatsApp for the reason.'));
+            redirect($back);
+        }
+
+        // Send it here and now rather than leaving it to the queue worker. Somebody has
+        // pressed a button and is watching the customer's phone: "queued" is not an answer
+        // to "did it go", and reporting success for something merely written to a table is
+        // how a shop ends up believing messages are going out when they are not.
+        $r = Whatsapp::sendQueued($ids);
+
+        if ($r['sent'] > 0) {
+            Logger::activity('order', 'job_card_whatsapp', 'order', (int)$order['id'],
+                'Job card sent to ' . $customer['name'] . ' on WhatsApp');
+            // "Accepted" and "arrived" are not the same thing, and saying so is the
+            // difference between a shop that trusts this screen and one that does not:
+            // the server can take a message and WhatsApp still not deliver it, usually
+            // because the linked phone has dropped off.
+            flash('success', 'Job card for ' . e((string)$customer['name'])
+                . ' accepted by WhatsApp for ' . e((string)$customer['phone']) . '.'
+                . ' <span class="small">If it does not arrive, the linked phone has probably gone offline — '
+                . '<a href="' . e(admin_url('whatsapp/settings')) . '">check the WhatsApp status</a>.</span>');
+        } else {
+            // The API's own words, which are the only thing that identifies the problem.
+            $why = $r['errors'] ? mb_substr((string)$r['errors'][0], 0, 500) : 'No reason was given.';
+            Logger::activity('order', 'job_card_whatsapp', 'order', (int)$order['id'],
+                'Job card to ' . $customer['name'] . ' FAILED — ' . $why);
+            flash('danger',
+                'WhatsApp would not take the job card for ' . e((string)$customer['phone']) . '.<br>'
+                . '<code class="small">' . e($why) . '</code><br>'
+                . '<span class="small">It is still in the queue and will be retried. '
+                . '<a href="' . e(admin_url('whatsapp/settings')) . '">Check the WhatsApp status</a>.</span>');
         }
         redirect($back);
     }
@@ -1087,7 +1104,21 @@ class OrderController extends Controller
             $text = "Namaste {$data['customer_name']} 🙏\nJob *{$order['job_no']}* — track your order here:\n{$data['tracking_link']}\n{$data['business_name']}";
         }
         $queued = Whatsapp::queueRaw((string)$customer['phone'], $text, null, null, 'manual', 'order', (int)$order['id'], 3);
-        flash($queued ? 'success' : 'danger', $queued ? 'WhatsApp message queued.' : 'Could not queue — check the customer number.');
+        if (!$queued) {
+            flash('danger', 'Could not queue — check the customer number.');
+            redirect(admin_url('orders/' . $id));
+        }
+        // Send it now and report what happened, for the same reason as the job card: the
+        // person who pressed this is about to look at the customer's phone.
+        $r = Whatsapp::sendQueued([$queued]);
+        if ($r['sent'] > 0) {
+            flash('success', 'Tracking link sent to ' . e((string)$customer['phone']) . '.');
+        } else {
+            $why = $r['errors'] ? mb_substr((string)$r['errors'][0], 0, 500) : 'No reason was given.';
+            flash('danger', 'WhatsApp would not take it.<br><code class="small">' . e($why) . '</code>'
+                . '<br><span class="small">Still queued and will be retried. '
+                . '<a href="' . e(admin_url('whatsapp/settings')) . '">Check the WhatsApp status</a>.</span>');
+        }
         redirect(admin_url('orders/' . $id));
     }
 

@@ -130,10 +130,11 @@ class WaEvents
      *
      * @param array<string,mixed> $order
      */
-    public static function jobCard(array $order): void
+    /** @return array<int,int> the queue rows created */
+    public static function jobCard(array $order): array
     {
         $data = self::orderData($order);
-        Whatsapp::queueTemplate('job_card_customer', $data, [
+        return Whatsapp::queueTemplate('job_card_customer', $data, [
             'customer_phone' => $data['customer_phone'],
             'branch_id' => (int)$order['branch_id'],
             'ref_type' => 'order',

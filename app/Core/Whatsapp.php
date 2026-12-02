@@ -84,18 +84,19 @@ class Whatsapp
      * Queue a message from a template for its configured recipient(s).
      * $ctx supplies routing info: customer_phone, designer_phone, branch_id, media_url.
      */
-    public static function queueTemplate(string $code, array $data, array $ctx = []): void
+    /** @return array<int,int> the queue rows created, so a caller can send them at once */
+    public static function queueTemplate(string $code, array $data, array $ctx = []): array
     {
         if (!self::enabled()) {
-            return;
+            return [];
         }
         $tpl = DB::get('SELECT * FROM `' . tbl('whatsapp_templates') . '` WHERE code = ? AND is_active = 1', [$code]);
         if (!$tpl) {
-            return;
+            return [];
         }
         $numbers = self::resolveRecipients($tpl, $ctx);
         if (!$numbers) {
-            return;
+            return [];
         }
         $message = self::render((string)$tpl['body'], $data);
         $delay = max(0, (int)$tpl['delay_minutes']);
@@ -105,8 +106,9 @@ class Whatsapp
         if (self::isQuietHoursEligible((string)$tpl['event_key'])) {
             $scheduledAt = self::applyQuietHours($scheduledAt);
         }
+        $ids = [];
         foreach (array_unique($numbers) as $number) {
-            self::queueRaw(
+            $id = self::queueRaw(
                 $number,
                 $message,
                 $ctx['media_url'] ?? ($tpl['media_url'] ?: null),
@@ -117,7 +119,11 @@ class Whatsapp
                 (int)($ctx['priority'] ?? 5),
                 $scheduledAt
             );
+            if ($id) {
+                $ids[] = $id;
+            }
         }
+        return $ids;
     }
 
     public static function queueRaw(
@@ -217,7 +223,19 @@ class Whatsapp
         $apiKey = (string)Settings::get('wa_api_key', '');
         $sessionId = (string)Settings::get('wa_session_id', '');
         if ($apiUrl === '' || $apiKey === '') {
-            return ['ok' => false, 'response' => 'WhatsApp API URL or key not configured'];
+            // The trap: a phone linked by QR fills in the v1 device and key, but if the
+            // provider dropdown is still on "Old api.php" every message comes down here,
+            // finds no key, and fails — while the Connect panel shows a linked number.
+            // Say that, rather than reporting a missing key the shop never meant to use.
+            if (WaApi::sessionId() !== '' || WaApi::key() !== '') {
+                return ['ok' => false, 'response' =>
+                    'Your number is linked through the Developer API v1, but Settings → WhatsApp '
+                    . 'still has "Old api.php" selected, so nothing is sent through it. '
+                    . 'Change API to "Developer API v1 (QR linking)" and save.'];
+            }
+            return ['ok' => false, 'response' =>
+                'No WhatsApp API is set up yet. Settings → WhatsApp — either paste the master key '
+                . 'and link a number by QR, or fill in the old api.php key.'];
         }
         $payload = [
             'api_key' => $apiKey,
@@ -256,6 +274,55 @@ class Whatsapp
             }
         }
         return ['ok' => $ok, 'response' => "HTTP $httpCode: " . substr($body, 0, 4000)];
+    }
+
+    /**
+     * Send specific queued rows right now, and say what happened to each.
+     *
+     * The cron and the auto-flush are fine for the ordinary stream of messages, but when
+     * somebody presses a button and watches for the message to land, "queued" is not an
+     * answer — the only useful reply is whether it went, and if not, what the server said.
+     *
+     * @param  array<int,int> $ids
+     * @return array{sent:int,failed:int,errors:array<int,string>}
+     */
+    public static function sendQueued(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', array_filter($ids))));
+        $result = ['sent' => 0, 'failed' => 0, 'errors' => []];
+        if (!$ids || !self::enabled()) {
+            return $result;
+        }
+        $place = implode(',', array_fill(0, count($ids), '?'));
+        $rows = DB::all(
+            'SELECT * FROM `' . tbl('whatsapp_queue') . "` WHERE id IN ($place) AND status = 'pending'",
+            $ids
+        );
+        foreach ($rows as $row) {
+            DB::run(
+                'UPDATE `' . tbl('whatsapp_queue') . '` SET status = ?, attempts = attempts + 1 WHERE id = ?',
+                ['processing', $row['id']]
+            );
+            $r = self::sendNow((string)$row['to_number'], (string)$row['message'], $row['media_url'] ?: null);
+            if ($r['ok']) {
+                DB::update('whatsapp_queue', [
+                    'status' => 'sent', 'sent_at' => now(),
+                    'api_response' => $r['response'], 'last_error' => null,
+                ], ['id' => $row['id']]);
+                $result['sent']++;
+            } else {
+                // Back to pending so the usual retries still apply — this was one attempt,
+                // not the last word.
+                DB::update('whatsapp_queue', [
+                    'status' => 'pending', 'last_error' => $r['response'],
+                    'api_response' => $r['response'],
+                    'scheduled_at' => date('Y-m-d H:i:s', time() + 60),
+                ], ['id' => $row['id']]);
+                $result['failed']++;
+                $result['errors'][] = $r['response'];
+            }
+        }
+        return $result;
     }
 
     /** Process pending queue rows. Returns number sent. Used by the cron worker. */
@@ -356,6 +423,18 @@ class Whatsapp
                     'warning');
             }
         } else {
+            // The commonest way to end up sending nothing at all: link a phone by QR,
+            // which fills in the v1 device and key, but leave the provider dropdown on
+            // "Old api.php". Every message then goes down the old path, finds no key
+            // there, fails, and retries for ever — while the Connect panel shows a
+            // happily linked number.
+            if (WaApi::sessionId() !== '' || WaApi::key() !== '') {
+                $add('The wrong API is selected', false,
+                    'A number is linked through the Developer API v1, but "Old api.php" is '
+                    . 'selected above, so nothing is being sent through it. Change API to '
+                    . '"Developer API v1 (QR linking)" and save.');
+            }
+
             $apiUrl = (string)Settings::get('wa_api_url', '');
             $add('API URL is set', $apiUrl !== '', $apiUrl !== '' ? $apiUrl : 'Enter the API URL (default https://bulk.akdwk.in/api.php).');
 

@@ -125,7 +125,10 @@ $sortLink = function (string $key, string $label) use ($qs, $sort, $dir): string
   <tbody>
   <?php foreach ($orders as $o):
       $overdue = Status::isOverdue($o['due_date'], (string)$o['status']); ?>
-    <tr class="<?= $overdue ? 'row-overdue' : e(priority_class($o['priority'])) ?>">
+    <?php // data-peek is what app.js fetches on hover: the whole order in a card, so a row
+    // can be understood and acted on without leaving the list. ?>
+    <tr class="<?= $overdue ? 'row-overdue' : e(priority_class($o['priority'])) ?>"
+        data-peek="<?= e(admin_url('orders/' . $o['id'] . '/peek')) ?>">
       <td data-label="Select" class="kp-pick">
         <input type="checkbox" class="form-check-input kp-row-pick" value="<?= (int)$o['id'] ?>"
                aria-label="Select <?= e($o['job_no']) ?>">

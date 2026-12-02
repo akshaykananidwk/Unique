@@ -1030,3 +1030,146 @@
 
   renderItems();
 })();
+
+/* ------------------------------------------------------------------ order hover card
+   Point at a row in the Orders list and the whole order appears beside it: what is in it,
+   where each job has reached, who is holding it, what is paid, and — first — what somebody
+   has to do about it.
+
+   The list only carries a URL per row; the card itself is fetched the moment a row is
+   pointed at and then kept, so a second look costs nothing. Fetching 25 full cards with
+   the page would make the list slow for the sake of the one row anybody actually looks at.
+
+   Rules it follows:
+     - a short delay before opening, so sliding the mouse down the list opens nothing
+     - the card is part of the hover area, so you can move onto it and click its buttons
+     - Escape closes it; so does moving away
+     - it never opens while a row is being edited (the job-no box, the status dropdown)
+     - it never opens on a touch screen, where there is no hovering and a tap should
+       simply open the order
+*/
+(function () {
+  const table = document.getElementById('ordersTable');
+  if (!table) return;
+  // A finger has no hover. On a tablet this would pop open on every tap and swallow it.
+  if (!window.matchMedia || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+
+  const OPEN_DELAY = 320;    // long enough that passing over a row does not open it
+  const CLOSE_DELAY = 180;   // long enough to move the mouse from row to card
+  const cache = new Map();
+
+  let card = null, openFor = null, openTimer = null, closeTimer = null, seq = 0;
+
+  function build() {
+    if (card) return card;
+    card = document.createElement('div');
+    card.className = 'kp-peek';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-label', 'Order details');
+    card.hidden = true;
+    card.addEventListener('mouseenter', () => clearTimeout(closeTimer));
+    card.addEventListener('mouseleave', scheduleClose);
+    document.body.appendChild(card);
+    return card;
+  }
+
+  /* Beside the row where there is room, otherwise on its other side; never off the top
+     or bottom of the window. Measured after the content is in, because the height
+     depends on how many jobs the order has. */
+  function place(row) {
+    const r = row.getBoundingClientRect();
+    const c = card.getBoundingClientRect();
+    const margin = 12;
+    let left = r.right + margin;
+    if (left + c.width > window.innerWidth - margin) {
+      left = r.left - c.width - margin;              // flip to the left
+    }
+    if (left < margin) {
+      left = Math.max(margin, window.innerWidth - c.width - margin);
+    }
+    let top = r.top + window.scrollY - 8;
+    const lowest = window.scrollY + window.innerHeight - c.height - margin;
+    if (top > lowest) top = lowest;
+    if (top < window.scrollY + margin) top = window.scrollY + margin;
+    card.style.left = Math.round(left) + 'px';
+    card.style.top = Math.round(top) + 'px';
+  }
+
+  async function show(row) {
+    const url = row.getAttribute('data-peek');
+    if (!url) return;
+    const mine = ++seq;
+    build();
+
+    let html = cache.get(url);
+    if (html === undefined) {
+      card.innerHTML = '<div class="kp-peek-loading">Loading…</div>';
+      card.hidden = false;
+      card.classList.remove('is-ready');
+      place(row);
+      try {
+        const res = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        html = await res.text();
+        cache.set(url, html);
+      } catch (err) {
+        // Say so plainly rather than leaving "Loading…" sitting there for ever.
+        html = '<div class="kp-peek-loading">Could not load this order’s details.</div>';
+      }
+      if (mine !== seq) return;      // the pointer has moved on since this was asked for
+    }
+    card.innerHTML = html;
+    card.hidden = false;
+    card.classList.add('is-ready');
+    place(row);
+    openFor = row;
+  }
+
+  function hide() {
+    if (!card) return;
+    card.hidden = true;
+    card.classList.remove('is-ready');
+    openFor = null;
+    seq++;                            // abandon any fetch still in flight
+  }
+
+  function scheduleClose() {
+    clearTimeout(openTimer);
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(hide, CLOSE_DELAY);
+  }
+
+  table.addEventListener('mouseover', e => {
+    const row = e.target.closest('tbody tr[data-peek]');
+    if (!row) return;
+    // Leave somebody alone while they are actually changing something in the row.
+    if (e.target.closest('input, select, textarea, button, a, .btn-group')) return;
+    if (row === openFor) { clearTimeout(closeTimer); return; }
+    clearTimeout(closeTimer);
+    clearTimeout(openTimer);
+    openTimer = setTimeout(() => show(row), OPEN_DELAY);
+  });
+
+  table.addEventListener('mouseleave', scheduleClose);
+  table.addEventListener('mouseout', e => {
+    const row = e.target.closest('tbody tr[data-peek]');
+    if (!row) return;
+    const to = e.relatedTarget;
+    if (to && (row.contains(to) || (card && card.contains(to)))) return;
+    scheduleClose();
+  });
+
+  // Keyboard: the customer link already receives focus, so show the card there too.
+  table.addEventListener('focusin', e => {
+    const row = e.target.closest('tbody tr[data-peek]');
+    if (!row) return;
+    if (e.target.matches('input, select, textarea')) return;   // mid-edit
+    clearTimeout(closeTimer);
+    clearTimeout(openTimer);
+    openTimer = setTimeout(() => show(row), 60);
+  });
+
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+  window.addEventListener('scroll', () => { if (openFor) place(openFor); }, { passive: true });
+  window.addEventListener('resize', hide);
+})();

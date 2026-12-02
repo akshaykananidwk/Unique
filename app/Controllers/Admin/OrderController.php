@@ -7,9 +7,11 @@ use App\Core\Acl;
 use App\Core\DB;
 use App\Core\Logger;
 use App\Core\Uploader;
+use App\Core\View;
 use App\Core\WaEvents;
 use App\Core\Whatsapp;
 use App\Models\Designers;
+use App\Models\NextAction;
 use App\Models\OrderService;
 use App\Models\Status;
 
@@ -621,6 +623,76 @@ class OrderController extends Controller
         ];
         $credits = $this->orderCredits((int)$id, $order);
         $this->render('orders/show', compact('order', 'items', 'payments', 'history', 'attachments', 'customer', 'contact', 'branch', 'designers', 'people', 'credits'));
+    }
+
+    /**
+     * The whole order in one small card, for hovering over a row in the list.
+     *
+     * The list shows a customer, a number and a status. None of that answers the question
+     * the counter actually has in front of a ringing phone — what is in this order, where
+     * has each piece reached, who has it, what is paid, and what is somebody supposed to
+     * do about it. Opening the order answers all of that and loses your place in the list.
+     *
+     * So: one request per row, only when a row is pointed at, and the browser keeps what
+     * it has already fetched. Nothing is written here and nothing is changed.
+     */
+    public function peek(string $id): void
+    {
+        Acl::require('order.view');
+        $order = $this->findOrder((int)$id);
+
+        $items = DB::all(
+            'SELECT oi.*, u.name AS designer_name, pu.name AS production_name,
+                    -- The newest proof on this line, which is the one that matters: what
+                    -- was sent, when, and what the customer did with it.
+                    (SELECT dp.status FROM `' . tbl('design_proofs') . '` dp
+                      WHERE dp.order_item_id = oi.id ORDER BY dp.version DESC LIMIT 1) AS proof_status,
+                    (SELECT dp.sent_at FROM `' . tbl('design_proofs') . '` dp
+                      WHERE dp.order_item_id = oi.id ORDER BY dp.version DESC LIMIT 1) AS proof_sent_at,
+                    (SELECT dp.version FROM `' . tbl('design_proofs') . '` dp
+                      WHERE dp.order_item_id = oi.id ORDER BY dp.version DESC LIMIT 1) AS proof_version
+               FROM `' . tbl('order_items') . '` oi
+               LEFT JOIN `' . tbl('users') . '` u  ON u.id  = oi.assigned_designer_id
+               LEFT JOIN `' . tbl('users') . '` pu ON pu.id = oi.assigned_production_id
+              WHERE oi.order_id = ? ORDER BY oi.sort_order, oi.id',
+            [(int)$id]
+        );
+
+        $customer = DB::get(
+            'SELECT name, phone, city, gstin FROM `' . tbl('customers') . '` WHERE id = ?',
+            [(int)$order['customer_id']]
+        ) ?: [];
+        $branchName = (string)DB::val('SELECT name FROM `' . tbl('branches') . '` WHERE id = ?', [(int)$order['branch_id']]);
+
+        // Who has touched it, as names rather than ids.
+        $who = [
+            'taken_by' => !empty($order['taken_by_user_id'])
+                ? (string)DB::val('SELECT name FROM `' . tbl('users') . '` WHERE id = ?', [(int)$order['taken_by_user_id']]) : '',
+            'accepted_by' => !empty($order['accepted_by_user_id'])
+                ? (string)DB::val('SELECT name FROM `' . tbl('users') . '` WHERE id = ?', [(int)$order['accepted_by_user_id']]) : '',
+        ];
+
+        $lastPayment = DB::get(
+            'SELECT amount, mode, paid_at FROM `' . tbl('payments') . '`
+              WHERE order_id = ? AND deleted_at IS NULL ORDER BY paid_at DESC, id DESC LIMIT 1',
+            [(int)$id]
+        );
+
+        $todo = NextAction::forOrder($order, $items);
+
+        // A fragment, not a page: no layout, and never cached, because a status can change
+        // in the next second and a stale card is worse than no card.
+        header('Cache-Control: no-store');
+        View::render('orders/_peek', [
+            'order' => $order,
+            'items' => $items,
+            'customer' => $customer,
+            'branchName' => $branchName,
+            'who' => $who,
+            'lastPayment' => $lastPayment,
+            'todo' => $todo,
+            'user' => $this->user,
+        ], null);
     }
 
     public function edit(string $id): void

@@ -51,6 +51,8 @@ $router->get('/orders/kanban', 'OrderController@kanban');
 $router->get('/orders/print', 'OrderController@printList');
 $router->get('/orders/export', 'OrderController@export');
 $router->post('/orders/bulk-delete', 'OrderController@bulkDelete');
+// The hover card in the Orders list fetches this; it is a fragment, not a page.
+$router->get('/orders/{id}/peek', 'OrderController@peek');
 $router->get('/orders/{id}', 'OrderController@show');
 $router->get('/orders/{id}/edit', 'OrderController@edit');
 $router->post('/orders/{id}/update', 'OrderController@update');

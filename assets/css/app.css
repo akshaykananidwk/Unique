@@ -487,3 +487,77 @@ tr.row-amber td { background: rgba(255, 193, 7, .12) !important; }
   outline: 3px solid var(--kp-brand);
   outline-offset: 2px;
 }
+
+/* ------------------------------------------------------------- order hover card
+   Floats beside a row in the Orders list. Fixed width so the text measure stays
+   readable, and a height cap with its own scroll so a ten-job order cannot grow
+   taller than the window. */
+.kp-peek {
+  position: absolute; z-index: 1080; width: 27rem; max-width: calc(100vw - 24px);
+  max-height: min(34rem, calc(100vh - 24px)); overflow-y: auto;
+  background: var(--bs-body-bg); color: var(--bs-body-color);
+  border: 1px solid var(--bs-border-color); border-radius: .75rem;
+  box-shadow: 0 1.25rem 2.5rem -.75rem rgba(0, 0, 0, .35);
+  padding: .85rem .95rem; font-size: .84rem; line-height: 1.5;
+  opacity: 0; transition: opacity .12s ease;
+}
+.kp-peek.is-ready { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .kp-peek { transition: none; } }
+.kp-peek-loading { color: var(--bs-secondary-color); padding: .4rem .1rem; }
+
+.kp-peek-head { border-bottom: 1px solid var(--bs-border-color); padding-bottom: .55rem; margin-bottom: .6rem; }
+.kp-peek-title { font-size: 1rem; font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.kp-peek-title a { text-decoration: none; }
+.kp-peek-sub { font-size: .78rem; color: var(--bs-secondary-color); margin-top: .18rem; }
+.kp-peek-sub code { font-size: .78rem; }
+.kp-peek-late { color: var(--bs-danger); font-weight: 600; }
+.kp-peek-gap { color: var(--bs-secondary-color); font-style: italic; }
+
+.kp-peek-block { margin-bottom: .7rem; }
+.kp-peek-block > h6 {
+  font-size: .68rem; text-transform: uppercase; letter-spacing: .07em; font-weight: 700;
+  color: var(--bs-secondary-color); margin: 0 0 .3rem;
+}
+
+/* The to-do list: a coloured bar per line so urgency reads before the words do. */
+.kp-peek-todo { list-style: none; margin: 0; padding: 0; display: grid; gap: .28rem; }
+.kp-peek-todo li {
+  display: grid; grid-template-columns: 1.1rem 1fr; gap: .4rem; align-items: start;
+  padding: .3rem .45rem; border-radius: .35rem; border-left: 3px solid transparent;
+  background: color-mix(in srgb, var(--bs-secondary-color) 8%, transparent);
+}
+.kp-peek-todo li i { line-height: 1.45; }
+.kp-peek-todo .t-danger  { border-left-color: var(--bs-danger);  background: color-mix(in srgb, var(--bs-danger) 12%, transparent); }
+.kp-peek-todo .t-warning { border-left-color: var(--bs-warning); background: color-mix(in srgb, var(--bs-warning) 16%, transparent); }
+.kp-peek-todo .t-info    { border-left-color: var(--bs-primary); background: color-mix(in srgb, var(--bs-primary) 9%, transparent); }
+.kp-peek-todo .t-done    { border-left-color: var(--bs-success); background: color-mix(in srgb, var(--bs-success) 10%, transparent); }
+
+.kp-peek-items { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.kp-peek-items > li { padding: .35rem .5rem; border-radius: .35rem; background: var(--bs-tertiary-bg); }
+.kp-peek-items > li.is-cancelled { opacity: .55; text-decoration: line-through; }
+.kp-peek-item-top { display: flex; align-items: baseline; gap: .35rem; }
+.kp-peek-item-top .nm { font-weight: 600; min-width: 0; }
+.kp-peek-item-top .badge { font-size: .62rem; font-weight: 600; }
+.kp-peek-item-top .amt { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kp-peek-item-sub { font-size: .76rem; color: var(--bs-secondary-color); }
+.kp-peek-spec { font-style: italic; }
+.kp-peek-more { font-size: .78rem; color: var(--bs-secondary-color); padding-left: .5rem; }
+
+.kp-peek-money { width: 100%; font-variant-numeric: tabular-nums; }
+.kp-peek-money td { padding: .06rem 0; }
+.kp-peek-money td:last-child { text-align: right; white-space: nowrap; }
+.kp-peek-money tr.t td { border-top: 1px solid var(--bs-border-color); font-weight: 600; padding-top: .2rem; }
+.kp-peek-money tr.b-due td { color: var(--bs-danger); font-weight: 700; }
+.kp-peek-money tr.b-clear td { color: var(--bs-success); font-weight: 600; }
+
+.kp-peek-note {
+  font-size: .79rem; padding: .3rem .45rem; border-radius: .3rem;
+  background: var(--bs-tertiary-bg); margin-bottom: .25rem;
+}
+.kp-peek-note.is-internal { background: color-mix(in srgb, var(--bs-warning) 14%, transparent); }
+
+.kp-peek-actions {
+  display: flex; flex-wrap: wrap; gap: .3rem;
+  border-top: 1px solid var(--bs-border-color); padding-top: .6rem;
+}
+.kp-peek-actions .btn { font-size: .76rem; }

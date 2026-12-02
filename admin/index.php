@@ -192,6 +192,8 @@ $router->post('/system/cron/toggle', 'CronController@toggle');
 $router->post('/system/cron/schedule', 'CronController@schedule');
 $router->post('/system/cron/release-lock', 'CronController@releaseLock');
 $router->post('/system/cron/web-key', 'CronController@webKey');
+// Fetch the shop's own cron URL and report what came back, rather than pasting it and hoping.
+$router->post('/system/cron/web-key/test', 'CronController@testWebKey');
 
 // Notifications + AJAX API
 $router->get('/notifications', 'NotificationController@index');

@@ -212,6 +212,113 @@ class CronController extends Controller
         $this->back();
     }
 
+    /**
+     * Fetch the shop's own cron URL and report what came back.
+     *
+     * Generating a key and pasting the address into a control panel is an act of faith:
+     * if the host is silently refusing it, or PHP there cannot reach its own site, or the
+     * address has a character missing, nothing says so — the page simply keeps reading
+     * "Not running" for weeks, which is how this one went 87 days without a tick.
+     *
+     * So: call it from here, the way the host would, and say what happened.
+     */
+    public function testWebKey(): void
+    {
+        Acl::require(self::PERM);
+        $secret = (string)Settings::get('cron_web_secret', '');
+        if ($secret === '') {
+            flash('danger', 'Generate the URL key first.');
+            $this->back();
+        }
+        $url = rtrim(base_url(), '/') . '/tick.php?key=' . $secret;
+
+        // What the HTTP response says is not the only evidence, and on some hosting it is
+        // not available at all: PHP-FPM with a single worker is busy serving this very
+        // request, so its own sub-request waits for a worker that will not be free until
+        // this one finishes, and the fetch times out even though the address is perfect.
+        // A tick stamps the clock, so comparing that before and after tells the truth
+        // whatever the fetch reports.
+        $tickBefore = (string)Settings::get('cron_last_tick_at', '');
+
+        $started = microtime(true);
+        $body = '';
+        $http = 0;
+        $err = '';
+        if (function_exists('curl_init')) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => 12,
+                CURLOPT_CONNECTTIMEOUT => 6,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_MAXREDIRS => 3,
+            ]);
+            $raw = curl_exec($ch);
+            $err = (string)curl_error($ch);
+            $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            $body = $raw === false ? '' : (string)$raw;
+        } else {
+            $raw = @file_get_contents($url, false, stream_context_create([
+                'http' => ['timeout' => 12, 'ignore_errors' => true],
+            ]));
+            $body = $raw === false ? '' : (string)$raw;
+            foreach ($http_response_header ?? [] as $h) {
+                if (preg_match('#^HTTP/\S+\s+(\d{3})#', $h, $m)) {
+                    $http = (int)$m[1];
+                }
+            }
+            if ($raw === false) {
+                $err = 'the request could not be made';
+            }
+        }
+        $took = (int)round((microtime(true) - $started) * 1000);
+        $decoded = json_decode($body, true);
+
+        // Did a tick actually happen? Settings are cached for the life of this request and
+        // the tick was stamped by a different one, so go to the table rather than the cache.
+        $tickAfter = (string)DB::val(
+            'SELECT setting_value FROM `' . tbl('settings') . '` WHERE setting_key = ?',
+            ['cron_last_tick_at']
+        );
+        $ticked = $tickAfter !== '' && $tickAfter !== $tickBefore;
+
+        Logger::activity('cron', 'web_key_test', null, null,
+            'Cron URL test — HTTP ' . $http . ($ticked ? ', tick recorded' : ', no tick')
+            . ($err !== '' ? ' (' . $err . ')' : ''));
+
+        if ($ticked) {
+            // The clock moved, so the address works — whatever the fetch had to say about it.
+            flash('success', 'The cron address works. A tick was recorded at '
+                . e(fmt_date($tickAfter, true)) . '.'
+                . '<br><span class="small">Set your hosting panel to open it once a minute and this page '
+                . 'will turn green within two minutes.</span>');
+        } elseif ($err !== '') {
+            // No tick and no answer. On single-worker hosting this is expected and means
+            // nothing either way, so say that rather than pronouncing the address broken.
+            flash('warning', 'This server could not fetch its own cron address: <code>' . e($err) . '</code>'
+                . '<br><span class="small">That often just means the server was busy with this very page and '
+                . 'had no spare worker to answer itself — it does not prove the address is wrong. '
+                . 'Open the address in a new browser tab: if it answers with <code>{"ok":true…}</code> it is fine.</span>');
+        } elseif ($http === 403) {
+            flash('danger', 'The address was refused (403). The key in the address does not match the one saved — '
+                . 'copy it again from this page.');
+        } elseif ($http >= 300) {
+            flash('danger', 'The address answered HTTP ' . $http . '. '
+                . 'Check that the site address in Settings matches the address you actually use.');
+        } elseif (is_array($decoded)) {
+            // Answered properly but no new tick — another tick was already running, which
+            // is the lock doing its job rather than a fault.
+            flash('success', 'The cron address answered in ' . $took . ' ms'
+                . (isset($decoded['skipped']) ? ' — a tick was already running, which is normal.' : '.')
+                . '<br><span class="small">Set your hosting panel to open it once a minute.</span>');
+        } else {
+            flash('warning', 'The address answered HTTP ' . $http . ' but not with the expected result: '
+                . '<code>' . e(mb_substr(trim($body), 0, 200)) . '</code>');
+        }
+        $this->back();
+    }
+
     /** Live status for the auto-refreshing header, so the page does not have to reload. */
     public function status(): void
     {

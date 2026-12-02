@@ -251,33 +251,78 @@ $failedCount = count(array_filter($jobs, fn($j) => $j['last_status'] === 'failed
 
 <!-- ------------------------------------------------------------- server setup -->
 <div class="card"><div class="card-body">
-  <h6>Server setup</h6>
-  <p class="small text-muted mb-2">
-    This system needs <strong>one</strong> cron entry, nothing more. Everything on this page is
-    scheduled inside the application, so a new background task never needs a new crontab line.
+  <h6>Getting it running</h6>
+  <p class="small text-muted mb-3">
+    This system needs <strong>one</strong> scheduled call, once a minute, and nothing else.
+    Everything on this page is scheduled inside the application, so a new background task never
+    needs a new entry. There are two ways to arrange that call — use whichever your hosting offers.
   </p>
-  <pre class="bg-body-secondary p-2 rounded small mb-3"><?= e($cronCommand) ?></pre>
 
-  <h6 class="mt-3">No shell access?</h6>
-  <p class="small text-muted mb-2">
-    Some hosts only offer a “URL cron”. Generate a key and point the host at this address once a minute.
-    Keep the address private — anyone holding it can trigger a tick.
-  </p>
-  <?php if ($secret !== ''): ?>
-    <pre class="bg-body-secondary p-2 rounded small mb-2"><?= e(rtrim(base_url(), '/') . '/tick.php?key=' . $secret) ?></pre>
-  <?php endif; ?>
-  <div class="d-flex gap-2">
-    <form method="post" action="<?= e(admin_url('system/cron/web-key')) ?>"
-          <?= $secret !== '' ? 'data-confirm="Generate a new key? The current URL stops working."' : '' ?>>
-      <?= Csrf::field() ?>
-      <button class="btn btn-sm btn-outline-primary"><?= $secret !== '' ? 'Regenerate key' : 'Generate URL key' ?></button>
-    </form>
-    <?php if ($secret !== ''): ?>
-    <form method="post" action="<?= e(admin_url('system/cron/web-key')) ?>" data-confirm="Switch the URL trigger off?">
-      <?= Csrf::field() ?><input type="hidden" name="clear" value="1">
-      <button class="btn btn-sm btn-outline-secondary">Switch off</button>
-    </form>
-    <?php endif; ?>
+  <div class="row g-3">
+    <div class="col-lg-6">
+      <div class="border rounded p-3 h-100">
+        <div class="fw-semibold mb-1">1. If you can reach the server&rsquo;s cron</div>
+        <p class="small text-muted mb-2">
+          Most Indian hosting uses a control panel (aaPanel, cPanel, Plesk) with a
+          <em>Cron</em> or <em>Scheduled tasks</em> page. Add one task there: run
+          <strong>every minute</strong>, of type <em>Shell script</em>, with this as the command.
+        </p>
+        <pre class="bg-body-secondary p-2 rounded small mb-2" style="white-space:pre-wrap;word-break:break-all"><?= e($cronCommand) ?></pre>
+        <p class="small text-muted mb-0">
+          Some panels ask for the schedule in boxes instead of the <code>* * * * *</code> part —
+          then paste only the part after it, and set the schedule to every minute (N = 1).
+          If PHP is somewhere else on your server, the panel usually knows its own path;
+          <code>/usr/bin/php</code> is the usual one.
+        </p>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="border rounded p-3 h-100">
+        <div class="fw-semibold mb-1">2. If you cannot &mdash; use the web address</div>
+        <p class="small text-muted mb-2">
+          Some hosting only offers a &ldquo;URL cron&rdquo; or &ldquo;website monitor&rdquo;. That works
+          just as well: it only has to open this address once a minute.
+          <strong>Keep it private</strong> &mdash; anybody holding it can set the tasks running.
+        </p>
+        <?php if ($secret !== ''): ?>
+          <pre class="bg-body-secondary p-2 rounded small mb-2" style="white-space:pre-wrap;word-break:break-all"><?= e(rtrim(base_url(), '/') . '/tick.php?key=' . $secret) ?></pre>
+        <?php else: ?>
+          <p class="small text-muted mb-2"><em>No address yet &mdash; press Generate below.</em></p>
+        <?php endif; ?>
+        <div class="d-flex gap-2 flex-wrap">
+          <form method="post" action="<?= e(admin_url('system/cron/web-key')) ?>"
+                <?= $secret !== '' ? 'data-confirm="Generate a new key? The current address stops working."' : '' ?>>
+            <?= Csrf::field() ?>
+            <button class="btn btn-sm btn-outline-primary"><?= $secret !== '' ? 'New address' : 'Generate address' ?></button>
+          </form>
+          <?php if ($secret !== ''): ?>
+          <?php // Pasting an address into a panel and hoping is how this site went 87 days
+          // without a tick. Call it from here and say what came back. ?>
+          <form method="post" action="<?= e(admin_url('system/cron/web-key/test')) ?>">
+            <?= Csrf::field() ?>
+            <button class="btn btn-sm btn-primary"><i class="bi bi-play-circle"></i> Test this address</button>
+          </form>
+          <form method="post" action="<?= e(admin_url('system/cron/web-key')) ?>" data-confirm="Switch the URL trigger off?">
+            <?= Csrf::field() ?><input type="hidden" name="clear" value="1">
+            <button class="btn btn-sm btn-outline-secondary">Switch off</button>
+          </form>
+          <?php endif; ?>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <?php // Nothing here needs a cron for a WhatsApp message to go out, and saying so stops a
+  // shop believing their messages are stuck behind a cron that was never set up. ?>
+  <div class="alert alert-info small mt-3 mb-0">
+    <strong>What is waiting on this, and what is not.</strong>
+    WhatsApp messages do <em>not</em> wait for the cron: with Auto-send on
+    (<a href="<?= e(admin_url('whatsapp/settings')) ?>">Settings &rarr; WhatsApp</a>) they go
+    immediately, straight after the action that caused them. What the cron is for is the work
+    nobody triggers by hand &mdash; overdue alerts, payment and proof reminders, the daily
+    summary, the nightly backup and housekeeping. Those are the ones that simply have not
+    happened while it has been stopped.
   </div>
 </div></div>
 

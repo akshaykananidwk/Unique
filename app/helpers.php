@@ -401,3 +401,48 @@ function hero_scrim(string $hex, float $target = 4.5): float
     }
     return 0.6;
 }
+
+/**
+ * A "go back where you came from" URL that cannot leave this site.
+ *
+ * Several admin actions carry a `back` field so that changing a job number or a status
+ * from a list returns you to that list instead of the order page. That value arrives in a
+ * POST, which means it arrives from the browser, which means it can be anything: a form
+ * planted elsewhere can POST `back=https://example.invalid` and bounce a logged-in member
+ * of staff straight off the site, with our own domain in the address bar on the way out.
+ * That is the open-redirect trick phishing pages are built on.
+ *
+ * So only a path on this installation is allowed through. Anything with a scheme, a host,
+ * a protocol-relative "//", or a backslash (which some browsers read as a slash) is
+ * discarded in favour of the caller's own fallback.
+ */
+function safe_back(?string $url, string $fallback): string
+{
+    $url = trim((string)$url);
+    if ($url === '') {
+        return $fallback;
+    }
+    // Our own absolute address is fine, and is what admin_url() produces, so strip it to a
+    // path first — before the checks below, which would otherwise throw it out for having
+    // a scheme.
+    $base = rtrim(base_url(), '/');
+    if ($base !== '' && str_starts_with($url, $base . '/')) {
+        $url = substr($url, strlen($base));
+    } elseif ($url === $base) {
+        $url = '/';
+    }
+    // Whatever is left must be a plain path. Anything that could name another host goes.
+    if (preg_match('#^[a-z][a-z0-9+.-]*:#i', $url) || str_starts_with($url, '//') || str_contains($url, '\\')) {
+        return $fallback;
+    }
+    if ($url === '' || $url[0] !== '/') {
+        return $fallback;
+    }
+    $parts = parse_url($url);
+    if ($parts === false || isset($parts['host']) || isset($parts['scheme'])) {
+        return $fallback;
+    }
+    return $base . ($parts['path'] ?? '/')
+        . (isset($parts['query']) ? '?' . $parts['query'] : '')
+        . (isset($parts['fragment']) ? '#' . $parts['fragment'] : '');
+}

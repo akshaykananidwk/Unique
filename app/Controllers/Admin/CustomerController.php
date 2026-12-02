@@ -158,7 +158,7 @@ class CustomerController extends Controller
     public function bulkDelete(): void
     {
         Acl::require('customer.delete');
-        $back = (string)($_POST['back'] ?? '') ?: admin_url('customers');
+        $back = safe_back($_POST['back'] ?? '', admin_url('customers'));
 
         $ids = array_values(array_filter(array_map(
             'intval',

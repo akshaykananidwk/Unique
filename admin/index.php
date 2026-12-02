@@ -64,6 +64,8 @@ $router->post('/order-items/{id}/status', 'OrderController@itemStatus');
 $router->post('/order-items/{id}/assign', 'OrderController@assignDesigner');
 $router->get('/orders/{id}/job-card', 'OrderController@jobCard');
 $router->post('/orders/{id}/whatsapp', 'OrderController@sendWhatsapp');
+// The job card, as a WhatsApp message to the customer.
+$router->post('/orders/{id}/job-card-whatsapp', 'OrderController@sendJobCard');
 $router->post('/orders/{id}/prepared-by', 'OrderController@setPreparedBy');
 $router->post('/orders/{id}/job-no', 'OrderController@setJobNo');
 

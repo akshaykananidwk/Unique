@@ -16,9 +16,52 @@ class WaEvents
             : null;
 
         $items = DB::all('SELECT * FROM `' . tbl('order_items') . '` WHERE order_id = ? ORDER BY sort_order, id', [(int)$order['id']]);
+        $num = fn($v): string => rtrim(rtrim(number_format((float)$v, 2, '.', ''), '0'), '.');
+
+        // Two lists, because two different messages want two different things.
+        //
+        // {items_list} is the short one — a name and a count — for a confirmation that
+        // only has to say "we have your order".
+        //
+        // {items_detail} is the job card in words: the size it will be printed at, the
+        // rate it was agreed at and what each line comes to. That is what the customer
+        // checks against before approving anything, and it is what stops the argument at
+        // delivery about which size or which rate was agreed.
         $itemsList = '';
+        $itemsDetail = '';
         foreach ($items as $i => $oi) {
-            $itemsList .= ($i + 1) . '. ' . $oi['item_name_snapshot'] . ' × ' . rtrim(rtrim((string)$oi['qty'], '0'), '.') . "\n";
+            if ((string)$oi['status'] === 'cancelled') {
+                continue;
+            }
+            $n = $i + 1;
+            $qty = $num($oi['qty']);
+            $unit = trim((string)$oi['unit']);
+            $itemsList .= $n . '. ' . $oi['item_name_snapshot'] . ' × ' . $qty . "\n";
+
+            $itemsDetail .= $n . '. *' . $oi['item_name_snapshot'] . "*\n";
+            $bits = [];
+            if ((float)$oi['total_sqft'] > 0) {
+                $bits[] = $num($oi['width_ft']) . ' × ' . $num($oi['height_ft']) . ' ft = '
+                    . $num($oi['total_sqft']) . ' sq.ft';
+            }
+            $bits[] = 'Qty ' . $qty . ($unit !== '' ? ' ' . $unit : '');
+            $bits[] = 'Rate ₹' . $num($oi['rate']);
+            $itemsDetail .= '   ' . implode(' · ', $bits) . "\n";
+            if (trim((string)$oi['spec_text']) !== '') {
+                $itemsDetail .= '   ' . trim((string)$oi['spec_text']) . "\n";
+            }
+            if (trim((string)$oi['special_instructions']) !== '') {
+                $itemsDetail .= '   Note: ' . trim((string)$oi['special_instructions']) . "\n";
+            }
+            $itemsDetail .= '   Amount: ₹' . number_format((float)$oi['line_total'], 2) . "\n";
+        }
+
+        // Which person at that firm handed the work over — the job card prints it, so a
+        // message that is meant to be the job card has to be able to as well.
+        $contactName = '';
+        if (!empty($order['contact_id'])) {
+            $c = \App\Models\CustomerBook::contact((int)$order['contact_id']);
+            $contactName = (string)($c['name'] ?? '');
         }
 
         $designer = null;
@@ -34,12 +77,23 @@ class WaEvents
             'due_date' => fmt_date($item['due_date'] ?? $order['due_date']),
             'priority' => ucfirst((string)$order['priority']),
             'items_list' => trim($itemsList),
+            'items_detail' => trim($itemsDetail),
+            'item_count' => (string)count($items),
             'item_name' => $item['item_name_snapshot'] ?? '',
             'qty' => $item ? rtrim(rtrim((string)$item['qty'], '0'), '.') : '',
             'total' => number_format((float)$order['total'], 2),
             'advance' => number_format((float)$order['paid_amount'], 2),
             'paid' => number_format((float)$order['paid_amount'], 2),
             'balance' => number_format((float)$order['balance_amount'], 2),
+            // The rest of the bill, so a message can show the same breakdown the printed
+            // job card does. Each is blank when it is zero, so a shop that charges no GST
+            // and gives no discount does not send a wall of "₹0.00" lines.
+            'subtotal' => number_format((float)$order['subtotal'], 2),
+            'discount' => (float)$order['discount_amount'] > 0 ? number_format((float)$order['discount_amount'], 2) : '',
+            'gst' => (float)$order['tax_amount'] > 0 ? number_format((float)$order['tax_amount'], 2) : '',
+            'delivery_charge' => (float)$order['delivery_charge'] > 0 ? number_format((float)$order['delivery_charge'], 2) : '',
+            'delivery_type' => (string)$order['delivery_type'] === 'delivery' ? 'Delivery' : 'Pickup from shop',
+            'contact_name' => $contactName,
             'tracking_link' => base_url('track/' . $order['tracking_token']),
             'proof_link' => '',
             'receipt_link' => '',
@@ -66,6 +120,28 @@ class WaEvents
             'ref_type' => 'order',
             'ref_id' => (int)$order['id'],
         ];
+    }
+
+    /**
+     * The job card, to the customer, on demand.
+     *
+     * Takes the order row rather than an id because the caller already has it and has
+     * already checked it exists.
+     *
+     * @param array<string,mixed> $order
+     */
+    public static function jobCard(array $order): void
+    {
+        $data = self::orderData($order);
+        Whatsapp::queueTemplate('job_card_customer', $data, [
+            'customer_phone' => $data['customer_phone'],
+            'branch_id' => (int)$order['branch_id'],
+            'ref_type' => 'order',
+            'ref_id' => (int)$order['id'],
+            // Ahead of the reminders and the daily summary: somebody pressed a button and
+            // is waiting to see it arrive on the customer's phone.
+            'priority' => 2,
+        ]);
     }
 
     public static function orderCreated(int $orderId, bool $notifyCustomer = true): void

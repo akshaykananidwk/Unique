@@ -1243,6 +1243,11 @@
       if (mine !== seq) return;      // the pointer has moved on since this was asked for
     }
     card.innerHTML = html;
+    // Anything in the card that posts should come back to the page it was opened from,
+    // not to the card's own address, which is a fragment with no layout.
+    card.querySelectorAll('input[data-back-here]').forEach(i => {
+      i.value = location.pathname + location.search;
+    });
     card.hidden = false;
     card.classList.add('is-ready');
     place(anchor);

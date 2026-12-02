@@ -472,7 +472,7 @@ class OrderController extends Controller
     {
         Acl::require('order.edit');
         $order = $this->findOrder((int)$id);
-        $back = (string)($_POST['back'] ?? '') ?: admin_url('orders');
+        $back = safe_back($_POST['back'] ?? '', admin_url('orders'));
         try {
             $jobNo = $this->applyJobNo($order, (string)($_POST['job_no'] ?? ''));
             if ($jobNo !== (string)$order['job_no']) {
@@ -842,7 +842,7 @@ class OrderController extends Controller
             abort(403, 'Only the Super Admin can delete orders.');
         }
         Acl::require('order.delete');
-        $back = (string)($_POST['back'] ?? '') ?: admin_url('orders');
+        $back = safe_back($_POST['back'] ?? '', admin_url('orders'));
 
         $ids = array_values(array_filter(array_map(
             'intval',
@@ -924,8 +924,7 @@ class OrderController extends Controller
         Acl::require('order.change_status');
         $order = $this->findOrder((int)$id);
         // Return to the list the user came from, but never follow an off-site URL.
-        $back = (string)($_POST['back'] ?? '');
-        $back = str_starts_with($back, admin_url('orders')) ? $back : admin_url('orders');
+        $back = safe_back($_POST['back'] ?? '', admin_url('orders'));
         $to = (string)($_POST['status'] ?? '');
         if ($to === '' || $to === (string)$order['status']) {
             redirect($back);
@@ -1021,6 +1020,62 @@ class OrderController extends Controller
     }
 
     /** Quick action: send tracking link or a custom text to the customer. */
+    /**
+     * Send the job card to the customer on WhatsApp.
+     *
+     * The printed card is the only thing that states exactly what was agreed — the sizes,
+     * the rates, what each line comes to, what is paid and what is left. Until now a
+     * customer saw it only if they were standing at the counter, and the confirmation
+     * message they got listed names and a total, which is nothing to check against. Every
+     * row at delivery about "I said four by six" starts in that gap.
+     *
+     * Sent on demand rather than automatically: a card is worth sending once the rates are
+     * settled, and an order often gets a line added in the first ten minutes.
+     */
+    public function sendJobCard(string $id): void
+    {
+        Acl::require('order.view');
+        $order = $this->findOrder((int)$id);
+        $customer = DB::get('SELECT name, phone FROM `' . tbl('customers') . '` WHERE id = ?', [(int)$order['customer_id']]);
+        $back = safe_back($_POST['back'] ?? '', admin_url('orders/' . (int)$order['id']));
+
+        if (!Whatsapp::enabled()) {
+            flash('danger', 'WhatsApp sending is switched off — turn it on under Settings → WhatsApp.');
+            redirect($back);
+        }
+        if (!normalize_phone((string)($customer['phone'] ?? ''))) {
+            flash('danger', 'This customer has no usable mobile number, so nothing can be sent.');
+            redirect($back);
+        }
+
+        $before = (int)DB::val(
+            'SELECT COUNT(*) FROM `' . tbl('whatsapp_queue') . '` WHERE ref_type = ? AND ref_id = ?',
+            ['order', (int)$order['id']]
+        );
+        WaEvents::jobCard($order);
+        $after = (int)DB::val(
+            'SELECT COUNT(*) FROM `' . tbl('whatsapp_queue') . '` WHERE ref_type = ? AND ref_id = ?',
+            ['order', (int)$order['id']]
+        );
+
+        if ($after > $before) {
+            Logger::activity('order', 'job_card_whatsapp', 'order', (int)$order['id'],
+                'Job card sent to ' . $customer['name'] . ' on WhatsApp');
+            flash('success', 'Job card sent to ' . e((string)$customer['name'])
+                . ' on WhatsApp (' . e((string)$customer['phone']) . ').');
+        } else {
+            // Nothing queued means the template is off or has no recipient — say which,
+            // because "nothing happened" is the least useful thing a screen can do.
+            $tpl = DB::get('SELECT is_active FROM `' . tbl('whatsapp_templates') . '` WHERE code = ?', ['job_card_customer']);
+            flash('danger', $tpl === null
+                ? 'The "Job card to customer" message is missing from WhatsApp → Templates.'
+                : ((int)$tpl['is_active'] === 0
+                    ? 'The "Job card to customer" message is switched off — turn it on under WhatsApp → Templates.'
+                    : 'Could not queue the job card. Check Settings → WhatsApp for the reason.'));
+        }
+        redirect($back);
+    }
+
     public function sendWhatsapp(string $id): void
     {
         Acl::require('order.view');

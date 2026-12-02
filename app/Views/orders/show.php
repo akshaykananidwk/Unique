@@ -164,11 +164,18 @@ $overdue = Status::isOverdue($order['due_date'], (string)$order['status']);
         <?php endif; ?>
       </div>
       <?php if ($customer['gstin']): ?><div class="small">GSTIN: <?= e($customer['gstin']) ?></div><?php endif; ?>
-      <div class="mt-2 d-flex gap-2">
-        <a class="btn btn-sm btn-outline-success" target="_blank" href="https://wa.me/<?= e(normalize_phone($customer['phone']) ?? '') ?>"><i class="bi bi-whatsapp"></i> Chat</a>
-        <form method="post" action="<?= e(admin_url('orders/' . $order['id'] . '/whatsapp')) ?>"><?= Csrf::field() ?>
-          <button class="btn btn-sm btn-outline-success"><i class="bi bi-send"></i> Send tracking link</button>
+      <div class="mt-2 d-flex gap-2 flex-wrap">
+        <?php // The whole job card to the customer's own phone — sizes, rates, amounts,
+        // what is paid and what is left. Asks first: it leaves the building when pressed. ?>
+        <form method="post" action="<?= e(admin_url('orders/' . $order['id'] . '/job-card-whatsapp')) ?>"
+              data-confirm="Send the full job card for <?= e($order['job_no']) ?> to <?= e($customer['name']) ?> on WhatsApp?">
+          <?= Csrf::field() ?>
+          <button class="btn btn-sm btn-success"><i class="bi bi-whatsapp"></i> Send job card</button>
         </form>
+        <form method="post" action="<?= e(admin_url('orders/' . $order['id'] . '/whatsapp')) ?>"><?= Csrf::field() ?>
+          <button class="btn btn-sm btn-outline-success"><i class="bi bi-send"></i> Tracking link only</button>
+        </form>
+        <a class="btn btn-sm btn-outline-secondary" target="_blank" href="https://wa.me/<?= e(normalize_phone($customer['phone']) ?? '') ?>"><i class="bi bi-chat-dots"></i> Chat</a>
       </div>
     </div></div>
 

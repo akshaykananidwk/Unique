@@ -1,15 +1,27 @@
 <?php use App\Core\Csrf; $title = 'WhatsApp Templates';
-$placeholders = ['{customer_name}','{customer_phone}','{job_no}','{order_date}','{due_date}','{priority}',
-  '{items_list}','{item_name}','{qty}','{total}','{advance}','{balance}','{paid}',
+$placeholders = ['{customer_name}','{customer_phone}','{contact_name}','{job_no}','{order_date}','{due_date}','{priority}',
+  '{items_list}','{items_detail}','{item_count}','{item_name}','{qty}',
+  '{subtotal}','{discount}','{gst}','{delivery_charge}','{total}','{advance}','{balance}','{paid}','{delivery_type}',
   '{tracking_link}','{proof_link}','{receipt_link}','{branch_name}','{branch_phone}','{branch_address}',
   '{staff_name}','{designer_name}','{feedback_text}','{revision_no}','{business_name}','{business_phone}','{today}'];
+// The two item lists do different jobs and it is worth saying which is which, because
+// picking the wrong one is the difference between a receipt and a note.
+$placeholderNotes = [
+  '{items_list}'   => 'Short: name × quantity, one line each.',
+  '{items_detail}' => 'Full: size, quantity, rate, specification and amount for each line — the job card.',
+  '{discount}'     => 'Blank when there is no discount, so the line can be left out of the message.',
+  '{gst}'          => 'Blank when no GST is charged.',
+  '{delivery_charge}' => 'Blank when nothing is charged for delivery.',
+  '{contact_name}' => 'The person at the firm who gave the work.',
+];
 ?>
 <h4 class="mb-3">WhatsApp</h4>
 <?= App\Core\View::partial('whatsapp/_nav', ['waActive' => 'templates']) ?>
 <p class="small text-muted">Tap a placeholder chip to copy it, then paste into the message body. Messages can be typed in English or Gujarati.</p>
 <div class="mb-3 d-flex flex-wrap gap-1">
   <?php foreach ($placeholders as $ph): ?>
-    <button type="button" class="btn btn-sm btn-outline-secondary py-0 ph-chip" data-ph="<?= e($ph) ?>"><?= e($ph) ?></button>
+    <button type="button" class="btn btn-sm btn-outline-secondary py-0 ph-chip" data-ph="<?= e($ph) ?>"
+            <?php if (isset($placeholderNotes[$ph])): ?>title="<?= e($placeholderNotes[$ph]) ?>"<?php endif; ?>><?= e($ph) ?></button>
   <?php endforeach; ?>
 </div>
 <div class="accordion" id="tplAccordion">

@@ -10,6 +10,7 @@
  * Rendered with no layout and dropped straight into the page by app.js.
  */
 use App\Core\Acl;
+use App\Core\Csrf;
 use App\Models\Status;
 
 $overdue = Status::isOverdue($order['due_date'], (string)$order['status']);
@@ -199,7 +200,20 @@ $qty = fn($v) => rtrim(rtrim(number_format((float)$v, 2, '.', ''), '0'), '.');
   <?php endif; ?>
   <?php $wa = normalize_phone((string)($customer['phone'] ?? '')); ?>
   <?php if ($wa): ?>
-    <a class="btn btn-sm btn-outline-success" target="_blank" href="https://wa.me/<?= e($wa) ?>">
-      <i class="bi bi-whatsapp" aria-hidden="true"></i> WhatsApp</a>
+    <?php // Everything above this card, sent to the customer's own phone — the sizes, the
+    // rates, what each line comes to and what is left to pay. Asks first, because it goes
+    // out to somebody else the moment it is pressed. ?>
+    <form method="post" class="d-inline" action="<?= e(admin_url('orders/' . $order['id'] . '/job-card-whatsapp')) ?>"
+          data-confirm="Send the full job card for <?= e($order['job_no']) ?> to <?= e((string)$customer['name']) ?> on WhatsApp?">
+      <?= Csrf::field() ?>
+      <?php // Filled in by app.js with the page this card was opened from; this fragment's
+      // own address is a layout-less snippet and would be a dead end to return to. ?>
+      <input type="hidden" name="back" value="<?= e(admin_url('orders')) ?>" data-back-here>
+      <button class="btn btn-sm btn-success">
+        <i class="bi bi-whatsapp" aria-hidden="true"></i> Send job card</button>
+    </form>
+    <a class="btn btn-sm btn-outline-success" target="_blank" href="https://wa.me/<?= e($wa) ?>"
+       title="Open a chat with this customer">
+      <i class="bi bi-chat-dots" aria-hidden="true"></i> Chat</a>
   <?php endif; ?>
 </div>

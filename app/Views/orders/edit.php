@@ -151,7 +151,7 @@
       <div class="modal-body">
         <div class="row g-2 mb-2">
           <div class="col-md-5"><label class="form-label">Category *</label>
-            <select id="modalCategory" class="form-select">
+            <select id="modalCategory" class="form-select" data-searchable="Type to search, e.g. LED">
               <option value="">— Select category —</option>
               <?php foreach ($categories as $c): ?>
                 <option value="<?= (int)$c['id'] ?>" data-mode="<?= e($c['calc_mode'] ?? 'simple') ?>"><?= e($c['name']) ?></option>

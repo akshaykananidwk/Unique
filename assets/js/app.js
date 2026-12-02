@@ -1299,3 +1299,139 @@
   window.addEventListener('scroll', () => { if (openFor) place(openFor); }, { passive: true });
   window.addEventListener('resize', hide);
 })();
+
+/* --------------------------------------------------------------- searchable dropdowns
+   A plain <select> only jumps to options whose text STARTS with what you type, and only
+   while you keep typing fast enough — so on a list of twenty categories, typing "led" to
+   reach "LED Boards" works by luck and typing "board" to reach it does not work at all.
+   With the list sorted partly in capitals and partly not, the eye cannot help either.
+
+   So: any <select data-searchable> gets a box you can type in, matching anywhere in the
+   name, case and spacing ignored.
+
+   The real <select> is kept and stays the only source of truth — its value is what the
+   form posts and what the rest of this file reads, and every pick dispatches a real
+   `change` event, so nothing else has to know this exists. */
+(function () {
+  const norm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  // Its own copy: the esc() further up this file lives inside another closure, and a
+  // category called "Boards & Signage" would otherwise be built straight into innerHTML.
+  const esc = s => String(s == null ? '' : s)
+    .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function enhance(select) {
+    if (select.dataset.searchReady) return;
+    select.dataset.searchReady = '1';
+
+    const options = [...select.options].map((o, i) => ({
+      i, value: o.value, label: o.text.trim(), placeholder: o.value === '',
+    }));
+
+    const wrap = document.createElement('div');
+    wrap.className = 'kp-select position-relative';
+    select.parentNode.insertBefore(wrap, select);
+    wrap.appendChild(select);
+    select.classList.add('kp-select-native');
+
+    const box = document.createElement('input');
+    box.type = 'text';
+    box.className = select.className.replace('kp-select-native', '').trim() || 'form-control';
+    box.classList.remove('form-select');
+    box.classList.add('form-control', 'kp-select-box');
+    box.autocomplete = 'off';
+    box.placeholder = select.dataset.searchable || 'Type to search…';
+    if (select.id) box.setAttribute('aria-controls', select.id + '_list');
+    box.setAttribute('role', 'combobox');
+    box.setAttribute('aria-expanded', 'false');
+    wrap.appendChild(box);
+
+    const list = document.createElement('div');
+    list.className = 'list-group kp-select-list d-none';
+    if (select.id) list.id = select.id + '_list';
+    wrap.appendChild(list);
+
+    let shown = [], active = -1;
+
+    const labelFor = v => (options.find(o => o.value === v) || {}).label || '';
+    const sync = () => {
+      const l = labelFor(select.value);
+      box.value = select.value === '' ? '' : l;
+      box.classList.toggle('kp-select-empty', select.value === '');
+    };
+
+    const close = () => {
+      list.classList.add('d-none');
+      box.setAttribute('aria-expanded', 'false');
+      active = -1;
+      sync();                      // undo any half-typed text
+    };
+
+    const draw = () => {
+      list.innerHTML = shown.length
+        ? shown.map((o, n) =>
+            '<button type="button" class="list-group-item list-group-item-action kp-select-opt'
+            + (n === active ? ' active' : '')
+            + (o.value === select.value ? ' fw-semibold' : '')
+            + '" data-value="' + esc(o.value) + '">' + esc(o.label) + '</button>').join('')
+        : '<div class="list-group-item small text-muted">Nothing matches that.</div>';
+      list.classList.remove('d-none');
+      box.setAttribute('aria-expanded', 'true');
+    };
+
+    const filter = term => {
+      const q = norm(term);
+      // Everything when the box is empty or still shows the current choice, so clicking
+      // the box opens the whole list rather than one row.
+      shown = (q === '' || q === norm(labelFor(select.value)))
+        ? options.filter(o => !o.placeholder)
+        : options.filter(o => !o.placeholder && norm(o.label).includes(q));
+      active = shown.length ? 0 : -1;
+      draw();
+    };
+
+    const pick = value => {
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      close();
+    };
+
+    box.addEventListener('focus', () => filter(box.value));
+    box.addEventListener('input', () => filter(box.value));
+    box.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (list.classList.contains('d-none')) { filter(box.value); return; }
+        active = e.key === 'ArrowDown'
+          ? Math.min(active + 1, shown.length - 1)
+          : Math.max(active - 1, 0);
+        draw();
+        const on = list.querySelector('.kp-select-opt.active');
+        if (on) on.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter') {
+        if (!list.classList.contains('d-none') && active >= 0) {
+          e.preventDefault();
+          pick(shown[active].value);
+        }
+      } else if (e.key === 'Escape') {
+        if (!list.classList.contains('d-none')) { e.stopPropagation(); close(); }
+      }
+    });
+    list.addEventListener('mousedown', e => {
+      // mousedown, not click: blur would close the list before a click could land.
+      const btn = e.target.closest('.kp-select-opt');
+      if (!btn) return;
+      e.preventDefault();
+      pick(btn.dataset.value);
+    });
+    box.addEventListener('blur', () => setTimeout(close, 120));
+
+    // Something else may set the value — reopening a line for editing, or a reset.
+    select.addEventListener('change', sync);
+    sync();
+  }
+
+  const scan = root => (root || document).querySelectorAll('select[data-searchable]').forEach(enhance);
+  scan();
+  // Modals build their contents before they are shown; catch anything added later.
+  document.addEventListener('shown.bs.modal', e => scan(e.target));
+})();

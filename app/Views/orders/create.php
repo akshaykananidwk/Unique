@@ -211,7 +211,10 @@
       <div class="modal-body">
         <div class="row g-2 mb-2">
           <div class="col-md-5"><label class="form-label">Category *</label>
-            <select id="modalCategory" class="form-select">
+            <?php // data-searchable turns this into a box you can type into. On a list of
+            // twenty, a plain select only jumps to names that START with what you type —
+            // "led" finds LED Boards by luck, "board" finds it never. ?>
+            <select id="modalCategory" class="form-select" data-searchable="Type to search, e.g. LED">
               <option value="">— Select category —</option>
               <?php foreach ($categories as $c): ?>
                 <option value="<?= (int)$c['id'] ?>" data-mode="<?= e($c['calc_mode'] ?? 'simple') ?>"><?= e($c['name']) ?></option>

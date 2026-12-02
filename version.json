@@ -1,10 +1,8 @@
 {
-    "version": "2.13.0",
+    "version": "2.14.0",
     "released_at": "2026-12-02",
     "changelog": [
-        "New: Send job card. The whole job card now goes to the customer on WhatsApp — every item with its size, quantity, rate and specification, each line's amount, the subtotal, the total, what is paid and what is left, the delivery date and the tracking link. The button is on the order page and on the card that opens when you point at a customer's name in the Orders list.",
-        "It asks before sending, and if it cannot send it says why — sending switched off, that message type switched off under Templates, or no usable number for the customer.",
-        "New placeholders for your own message wording: {items_detail} (the full itemised list), {subtotal}, {discount}, {gst}, {delivery_charge}, {delivery_type}, {contact_name} and {item_count}. The discount, GST and delivery ones come out blank when there is nothing to charge, so those lines can be left out of a message. Hover any placeholder chip under WhatsApp → Templates to see what it gives you.",
-        "Security: the \"return to the list you came from\" field on several screens is posted by the browser and was followed without checking. A form planted on another site could have used it to bounce a logged-in member of staff off to an outside page with your own address still showing on the way out. Only a page on this site is accepted now."
+        "The Category box on Add Item can now be typed into. Type LED and LED Boards comes up; type board and you get Boards, Light Board and anything else with board in the name — it matches any part of the name, not just the start, and capitals make no difference. Arrow keys and Enter work, so an item can be added without the mouse.",
+        "New category: Other — for work that fits nothing else. It can be charged by the piece, by foot × foot or by inch × inch; choose which under Component after picking it."
     ]
 }

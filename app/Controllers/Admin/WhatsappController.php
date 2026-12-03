@@ -133,6 +133,7 @@ class WhatsappController extends Controller
             $this->json(['ok' => false, 'message' => 'The API did not return a device id.']);
         }
         Settings::set('wa_device_id', $sid, 'whatsapp');
+        WaApi::forgetDeviceState();
         Settings::set('wa_webhook_registered', '0', 'whatsapp');
         Logger::activity('whatsapp', 'device_create', null, null, 'WhatsApp device created: ' . $sid);
         $this->json(['ok' => true, 'session_id' => $sid]);
@@ -206,6 +207,7 @@ class WhatsappController extends Controller
         $r = WaApi::deviceDelete($sid);
         if ($r['ok']) {
             Settings::set('wa_device_id', '', 'whatsapp');
+            WaApi::forgetDeviceState();
             Settings::set('wa_webhook_registered', '0', 'whatsapp');
         }
         Logger::activity('whatsapp', 'device_delete', null, null, 'WhatsApp device removed: ' . $sid);

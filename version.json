@@ -1,8 +1,9 @@
 {
-    "version": "2.16.0",
-    "released_at": "2026-12-02",
+    "version": "2.16.1",
+    "released_at": "2026-12-03",
     "changelog": [
-        "Fixed the reason messages were failing: when the shop phone is offline the API refuses an immediate send and says so — \"send without instant to queue it\". The system now does exactly that on being told the phone is away, so WhatsApp holds the message and delivers it when the phone reconnects, instead of the message failing and eventually giving up.",
-        "New: messages can now be deleted. There is a bin on each row, and \"Delete all failed\" and \"Clear sent\" at the top of WhatsApp → Logs. Messages still waiting to go have no delete button, so one cannot be lost by accident."
+        "Fixed: the status panel showed a green tick for \"A WhatsApp number is linked\" whenever a device id was saved, even when the provider no longer recognised it — so the panel read \"Ready to send\" directly above a Connect box saying \"No device with this session_id on your account\". It now asks the provider whether that device actually exists and whether the phone is connected, and says which.",
+        "Fixed: the panel showed \"Auto-send is ON\" with \"Auto-send is off\" written underneath it. The heading was fixed text that never changed. It now says ON or OFF to match.",
+        "The device check is kept for a minute and gives up after eight seconds, so the settings page stays quick even when the provider is slow or down. Connecting, logging out or deleting a device refreshes it at once."
     ]
 }

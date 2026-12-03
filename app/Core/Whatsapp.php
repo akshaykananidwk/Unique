@@ -433,9 +433,35 @@ class Whatsapp
             $add('Master key is saved', $master !== '',
                 $master !== '' ? 'Saved (encrypted).' : 'Paste the mk_… master key above and save.');
 
+            // Ask the API, not the settings table. A saved device id only proves somebody
+            // once pressed Connect; it says nothing about whether that device still
+            // exists. Delete it in the provider's panel, or let it lapse, and this check
+            // went on reporting a linked number while every send came back
+            // "No device with this session_id on your account" — a green tick directly
+            // above the Connect panel saying the opposite.
             $session = WaApi::sessionId();
-            $add('A WhatsApp number is linked', $session !== '',
-                $session !== '' ? 'Device ' . $session : 'Press "Connect / show QR" above and scan with the shop phone.');
+            if ($session === '') {
+                $add('A WhatsApp number is linked', false,
+                    'Press "Connect / show QR" above and scan with the shop phone.');
+            } else {
+                $state = WaApi::deviceStatusCached($session);
+                if (!$state['ok']) {
+                    $add('A WhatsApp number is linked', false,
+                        'The saved device (' . $session . ') is not working: ' . $state['error']
+                        . ' Press "Connect / show QR" above and scan again.');
+                } else {
+                    $connected = (string)($state['data']['status'] ?? $state['data']['state'] ?? '');
+                    $isUp = in_array(strtolower($connected), ['connected', 'online', 'ready', 'authenticated'], true);
+                    $add('A WhatsApp number is linked', $isUp,
+                        $isUp
+                            ? 'Connected. Device ' . $session
+                            : 'The phone is not connected right now'
+                              . ($connected !== '' ? ' (' . $connected . ')' : '')
+                              . '. Messages will be held by WhatsApp and delivered when it comes back, '
+                              . 'but open WhatsApp on the shop phone to be sure.',
+                        'warning');
+                }
+            }
 
             if ($session !== '') {
                 $hooked = (string)Settings::get('wa_webhook_registered', '0') === '1';
@@ -467,11 +493,14 @@ class Whatsapp
                 $session !== '' ? '' : 'Some accounts need the session/device id — set it if your provider requires it.', 'warning');
         }
 
+        // The label has to state what is actually true. A fixed "Auto-send is ON" next to
+        // a tick that says it is off is the screen arguing with itself, and the reader
+        // believes whichever half they happened to read.
         $autoSend = self::autoSendEnabled();
-        $add('Auto-send is ON (no cron needed)', $autoSend,
+        $add($autoSend ? 'Auto-send is ON — no cron needed' : 'Auto-send is OFF', $autoSend,
             $autoSend
                 ? 'Messages are sent immediately, right after each action — you never need to press "Send pending now".'
-                : 'Auto-send is off, so messages wait for the cron worker. Turn it on above for instant sending, or set up the per-minute cron.',
+                : 'Messages wait for the cron worker instead of going straight out. Turn on "Send messages immediately" above, or make sure the per-minute cron is running.',
             'warning');
 
         // Queue health

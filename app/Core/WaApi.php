@@ -60,7 +60,7 @@ class WaApi
      *
      * @return array{ok:bool, data:array, error:string, code:string, http:int, raw:string}
      */
-    public static function call(string $file, array $data = [], string $method = 'GET'): array
+    public static function call(string $file, array $data = [], string $method = 'GET', int $timeout = 45): array
     {
         $key = self::key();
         if ($key === '') {
@@ -73,8 +73,8 @@ class WaApi
         $ch = curl_init($url);
         $opts = [
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 45,
-            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT => $timeout,
+            CURLOPT_CONNECTTIMEOUT => min(10, $timeout),
             CURLOPT_HTTPHEADER => [
                 'Authorization: Bearer ' . $key,
                 'Content-Type: application/json',
@@ -161,6 +161,17 @@ class WaApi
         return self::call('devices.php');
     }
 
+    /**
+     * Forget the remembered device state.
+     *
+     * Called whenever the device itself changes — connected, logged out, deleted — so the
+     * panel shows the new state at once instead of a minute of the old one.
+     */
+    public static function forgetDeviceState(): void
+    {
+        Settings::set('wa_device_state_cache', '', 'whatsapp');
+    }
+
     /** Make a new device slot. Its session_id is ours to keep — it is never reissued. */
     public static function deviceCreate(): array
     {
@@ -173,9 +184,36 @@ class WaApi
         return self::call('device_qr.php', ['session_id' => $sessionId]);
     }
 
-    public static function deviceStatus(string $sessionId): array
+    public static function deviceStatus(string $sessionId, int $timeout = 45): array
     {
-        return self::call('device_status.php', ['session_id' => $sessionId]);
+        return self::call('device_status.php', ['session_id' => $sessionId], 'GET', $timeout);
+    }
+
+    /**
+     * The device's state, remembered for a minute.
+     *
+     * The status panel asks on every page load, and a settings page that sits there for
+     * forty-five seconds because the API is down is worse than one that is briefly out of
+     * date. A minute is short enough that scanning a QR and reloading shows the change.
+     *
+     * @return array{ok:bool, data:array, error:string, code:string, http:int, raw:string}
+     */
+    public static function deviceStatusCached(string $sessionId): array
+    {
+        $key = 'wa_device_state_cache';
+        $cached = json_decode((string)Settings::get($key, ''), true);
+        if (is_array($cached)
+            && ($cached['session'] ?? '') === $sessionId
+            && (time() - (int)($cached['at'] ?? 0)) < 60
+            && is_array($cached['result'] ?? null)) {
+            return $cached['result'];
+        }
+        // Short timeout on purpose: this is a health check, not a send.
+        $result = self::deviceStatus($sessionId, 8);
+        Settings::set($key, json_encode([
+            'session' => $sessionId, 'at' => time(), 'result' => $result,
+        ]), 'whatsapp');
+        return $result;
     }
 
     /** An 8-character code, for linking on the same phone where no QR can be scanned. */

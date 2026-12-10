@@ -992,7 +992,12 @@
     if (nameInput) nameInput.value = '';
     ['modalQty'].forEach(id => { if (el(id)) el(id).value = 1; });
     ['modalWidth', 'modalHeight', 'modalRate'].forEach(id => { if (el(id)) el(id).value = 0; });
-    ['modalInstructions', 'modalDue', 'modalDesigner'].forEach(id => { if (el(id)) el(id).value = ''; });
+    ['modalInstructions', 'modalDue'].forEach(id => { if (el(id)) el(id).value = ''; });
+    // The designer goes back to whoever is logged in rather than to blank — clearing it
+    // would undo the default on the second item of an order, which is the one time it
+    // would be noticed least and matter most.
+    const designer = el('modalDesigner');
+    if (designer) designer.value = designer.dataset.default || '';
     if (optionsBox) optionsBox.innerHTML = '';
     if (categorySelect) categorySelect.value = '';
     if (componentSelect) { componentSelect.innerHTML = ''; componentSelect.closest('.kp-component-wrap').style.display = 'none'; }

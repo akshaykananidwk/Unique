@@ -1,9 +1,9 @@
 {
-    "version": "2.16.1",
-    "released_at": "2026-12-03",
+    "version": "2.17.0",
+    "released_at": "2026-12-10",
     "changelog": [
-        "Fixed: the status panel showed a green tick for \"A WhatsApp number is linked\" whenever a device id was saved, even when the provider no longer recognised it — so the panel read \"Ready to send\" directly above a Connect box saying \"No device with this session_id on your account\". It now asks the provider whether that device actually exists and whether the phone is connected, and says which.",
-        "Fixed: the panel showed \"Auto-send is ON\" with \"Auto-send is off\" written underneath it. The heading was fixed text that never changed. It now says ON or OFF to match.",
-        "The device check is kept for a minute and gives up after eight seconds, so the settings page stays quick even when the provider is slow or down. Connecting, logging out or deleting a device refreshes it at once."
+        "The Designer box on Add Item now opens with your own name already chosen, marked \"— me\", so the usual case needs no clicking. Pick somebody else, or Nobody yet, whenever it is not you — nothing is assigned on your behalf, it is just the box starting on the likely answer.",
+        "Someone who does not do design work — counter staff — still gets \"Nobody yet\", since their name is not in the designer list.",
+        "A line already on the order keeps whoever it was given to when you open it again, including a line deliberately left with nobody on it."
     ]
 }

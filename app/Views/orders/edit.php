@@ -199,13 +199,27 @@
                    title="Optional — leave 0 for no GST"></div>
           <div class="col-4 col-md-2"><label class="form-label">Due Date</label>
             <input type="datetime-local" id="modalDue" class="form-control"></div>
+          <?php // Same default as the new-order form: whoever is logged in is usually the
+          // one doing the job, so their own name is already chosen. A visible default in a
+          // dropdown, not the system assigning work behind their back. A line already in
+          // the order keeps whoever it was given to — that is filled in when it is opened.
+          $myDesignerId = 0;
+          foreach ($designers as $d) {
+              if ((int)$d['id'] === (int)($user['id'] ?? 0)) {
+                  $myDesignerId = (int)$d['id'];
+                  break;
+              }
+          } ?>
           <div class="col-12 col-md-6" id="modalDesignerWrap"><label class="form-label">Designer (optional)</label>
-            <select id="modalDesigner" class="form-select">
+            <select id="modalDesigner" class="form-select" data-default="<?= $myDesignerId ?: '' ?>">
               <option value="">— Nobody yet —</option>
               <?php foreach ($designers as $d): ?>
-                <option value="<?= (int)$d['id'] ?>"><?= e($d['name']) ?></option>
+                <option value="<?= (int)$d['id'] ?>" <?= (int)$d['id'] === $myDesignerId ? 'selected' : '' ?>><?= e($d['name']) ?><?= (int)$d['id'] === $myDesignerId ? ' — me' : '' ?></option>
               <?php endforeach; ?>
-            </select></div>
+            </select>
+            <?php if ($myDesignerId): ?>
+              <div class="form-text">Set to you — change it if somebody else is doing this one.</div>
+            <?php endif; ?></div>
           <div class="col-12 col-md-6"><label class="form-label">Special instructions</label>
             <input id="modalInstructions" class="form-control"></div>
         </div>

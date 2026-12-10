@@ -263,13 +263,28 @@
                    title="Optional — leave 0 for no GST"></div>
           <div class="col-4 col-md-2"><label class="form-label">Due Date</label>
             <input type="datetime-local" id="modalDue" class="form-control"></div>
+          <?php // Whoever is logged in is usually the one who will design the job, so their
+          // own name is already chosen when the box opens. This is a visible default in a
+          // dropdown they are looking straight at, not the system assigning work behind
+          // their back — anybody else can be picked, or nobody. Somebody who cannot design
+          // (a counter user) gets "Nobody yet", since their name is not in the list.
+          $myDesignerId = 0;
+          foreach ($designers as $d) {
+              if ((int)$d['id'] === (int)($user['id'] ?? 0)) {
+                  $myDesignerId = (int)$d['id'];
+                  break;
+              }
+          } ?>
           <div class="col-12 col-md-6" id="modalDesignerWrap"><label class="form-label">Designer (optional)</label>
-            <select id="modalDesigner" class="form-select">
+            <select id="modalDesigner" class="form-select" data-default="<?= $myDesignerId ?: '' ?>">
               <option value="">— Nobody yet —</option>
               <?php foreach ($designers as $d): ?>
-                <option value="<?= (int)$d['id'] ?>"><?= e($d['name']) ?> (<?= (int)$d['open_jobs'] ?> open)</option>
+                <option value="<?= (int)$d['id'] ?>" <?= (int)$d['id'] === $myDesignerId ? 'selected' : '' ?>><?= e($d['name']) ?> (<?= (int)$d['open_jobs'] ?> open)<?= (int)$d['id'] === $myDesignerId ? ' — me' : '' ?></option>
               <?php endforeach; ?>
-            </select></div>
+            </select>
+            <?php if ($myDesignerId): ?>
+              <div class="form-text">Set to you — change it if somebody else is doing this one.</div>
+            <?php endif; ?></div>
           <div class="col-12 col-md-6"><label class="form-label">Special instructions</label>
             <input id="modalInstructions" class="form-control"></div>
         </div>

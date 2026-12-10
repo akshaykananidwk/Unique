@@ -1,9 +1,10 @@
 {
-    "version": "2.17.0",
+    "version": "2.18.0",
     "released_at": "2026-12-10",
     "changelog": [
-        "The Designer box on Add Item now opens with your own name already chosen, marked \"— me\", so the usual case needs no clicking. Pick somebody else, or Nobody yet, whenever it is not you — nothing is assigned on your behalf, it is just the box starting on the likely answer.",
-        "Someone who does not do design work — counter staff — still gets \"Nobody yet\", since their name is not in the designer list.",
-        "A line already on the order keeps whoever it was given to when you open it again, including a line deliberately left with nobody on it."
+        "Fixed the real cause of being signed out in the middle of writing an order. The system's own idle timeout said two hours, but PHP was never told, and PHP throws a login away after 24 minutes on most hosting. Writing up a large order takes longer than that, so the login was gone before Save was pressed. PHP is now told the same number the Settings page shows.",
+        "Logins are also kept in this site's own folder. On shared hosting they sit in one folder shared by every site on the server, and whichever site clears up first deletes everybody's — including yours.",
+        "New: a part-written order is now kept in the browser as you type it, and offered back when you open New Order again — after being signed out, after closing the tab by mistake, after a power cut. You choose whether to put it back or start fresh; nothing is filled in behind your back. It is dropped as soon as the order saves and never leaves the computer.",
+        "The \"419 Security token mismatch\" page is gone. It now says you have been signed out, in plain words, says the order you were typing is still safe, and offers a way back in."
     ]
 }

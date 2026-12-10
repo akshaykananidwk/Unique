@@ -661,6 +661,9 @@
       tbody.appendChild(tr);
     });
     recalcTotals();
+    // Items are added and edited through the modal, which never touches the form, so the
+    // draft-keeper would not otherwise know a line had changed.
+    document.dispatchEvent(new CustomEvent('kp:items-changed'));
   }
 
   // Inline editing of every number on a line — recalculates that row and the totals at once.
@@ -1152,6 +1155,105 @@
       e.target.classList.remove('is-invalid');
     }
   });
+
+  /* --------------------------------------------------------------- keep the draft
+     Writing up a big order takes twenty minutes. If anything interrupts that — the login
+     expiring, the browser closing, a tab shut by mistake, a power cut — every one of
+     those minutes is gone, and the customer is standing at the counter.
+
+     So the order is written to this browser as it is typed, and offered back when the
+     page is opened again. It never leaves the machine and it is dropped the moment the
+     order saves, so there is nothing to clean up and nothing to leak.
+
+     Deliberately not on the edit form: an order already in the system is the record, and
+     a half-finished draft of one is more dangerous than useful. */
+  if (!isEdit) {
+    const DRAFT = 'kp_order_draft';
+    const DRAFT_FIELDS = ['customer_phone', 'contact_name', 'customer_name', 'customer_address',
+      'customer_gstin', 'customer_whatsapp', 'job_no', 'notes', 'delivery_address'];
+
+    const readDraft = () => {
+      try { return JSON.parse(localStorage.getItem(DRAFT) || 'null'); } catch { return null; }
+    };
+    const dropDraft = () => { try { localStorage.removeItem(DRAFT); } catch {} };
+
+    const saveDraft = () => {
+      const fields = {};
+      DRAFT_FIELDS.forEach(n => {
+        const el = orderForm.querySelector('[name="' + n + '"]');
+        if (el && el.value) fields[n] = el.value;
+      });
+      // Nothing typed and nothing added is not a draft worth keeping.
+      if (!state.items.length && !Object.keys(fields).length) { dropDraft(); return; }
+      try {
+        localStorage.setItem(DRAFT, JSON.stringify({
+          at: Date.now(),
+          customerId: state.customerId || '',
+          fields: fields,
+          items: state.items,
+        }));
+      } catch {
+        // A full or blocked store is not a reason to stop taking the order.
+      }
+    };
+
+    let draftTimer;
+    const queueSave = () => { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 700); };
+    orderForm.addEventListener('input', queueSave);
+    orderForm.addEventListener('change', queueSave);
+    // Adding or editing a line happens through the modal, which does not fire on the form.
+    document.addEventListener('kp:items-changed', queueSave);
+    window.addEventListener('beforeunload', saveDraft);
+    // Only throw the draft away once the page has actually left. A submit that the
+    // validator cancels still fires this event, and deleting the draft there would lose
+    // the order at the exact moment a mistake has just been pointed out — the worst
+    // possible time. If we are still on this page a moment later, nothing was submitted.
+    orderForm.addEventListener('submit', () => {
+      dropDraft();
+      setTimeout(() => { if (document.body) saveDraft(); }, 1500);
+    });
+
+    // Offer it back, rather than filling it in silently — somebody opening a new order
+    // means to start a new one, and last Tuesday's abandoned draft appearing by itself
+    // is how a wrong order gets taken.
+    const draft = readDraft();
+    const hasOld = (window.KP_OLD_ITEMS && window.KP_OLD_ITEMS.length)
+      || DRAFT_FIELDS.some(n => {
+           const el = orderForm.querySelector('[name="' + n + '"]');
+           return el && el.value;
+         });
+    if (draft && !hasOld && (draft.items || []).length + Object.keys(draft.fields || {}).length > 0) {
+      const mins = Math.max(1, Math.round((Date.now() - (draft.at || 0)) / 60000));
+      const when = mins < 60 ? mins + ' minute' + (mins === 1 ? '' : 's') + ' ago'
+                             : Math.round(mins / 60) + ' hour' + (mins < 120 ? '' : 's') + ' ago';
+      const bar = document.createElement('div');
+      bar.className = 'alert alert-warning d-flex flex-wrap align-items-center gap-2';
+      bar.innerHTML =
+        '<div class="flex-grow-1"><strong>An unfinished order is saved on this computer</strong>'
+        + ' <span class="small">— ' + esc(draft.fields.contact_name || draft.fields.customer_name || draft.fields.customer_phone || 'no name yet')
+        + ', ' + (draft.items || []).length + ' item(s), left ' + when + '.</span></div>'
+        + '<button type="button" class="btn btn-sm btn-warning" id="kpDraftRestore">Put it back</button>'
+        + '<button type="button" class="btn btn-sm btn-outline-secondary" id="kpDraftDrop">Start fresh</button>';
+      orderForm.parentNode.insertBefore(bar, orderForm);
+
+      bar.querySelector('#kpDraftRestore').addEventListener('click', () => {
+        Object.keys(draft.fields || {}).forEach(n => {
+          const el = orderForm.querySelector('[name="' + n + '"]');
+          if (el) el.value = draft.fields[n];
+        });
+        if (draft.customerId) {
+          state.customerId = draft.customerId;
+          const idEl = document.getElementById('customer_id');
+          if (idEl) idEl.value = draft.customerId;
+        }
+        state.items = (draft.items || []).map(l => Object.assign({}, l));
+        renderItems();
+        bar.remove();
+        kpToast('success', 'Put back what you had typed. Check it before saving.');
+      });
+      bar.querySelector('#kpDraftDrop').addEventListener('click', () => { dropDraft(); bar.remove(); });
+    }
+  }
 
   renderItems();
 })();

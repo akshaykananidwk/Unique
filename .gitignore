@@ -10,9 +10,11 @@ storage/*.lock
 storage/logs/*
 storage/cache/*
 storage/tmp/*
+storage/sessions/*
 !storage/logs/.gitkeep
 !storage/cache/.gitkeep
 !storage/tmp/.gitkeep
+!storage/sessions/.gitkeep
 
 backups/*
 !backups/.gitkeep

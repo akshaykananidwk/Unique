@@ -273,8 +273,46 @@ function start_session(): void
     }
     $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
         || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+
+    // How long a login may sit idle. The app has always had its own setting for this and
+    // has always shown it in Settings, but PHP was never told: its own gc_maxlifetime is
+    // 24 minutes on most hosting, so the session file was being deleted out from under a
+    // login the app still considered valid. Writing up a large order takes longer than
+    // that, and the first the shop knew of it was "419 Security token mismatch" with
+    // everything they had typed gone. PHP is now told the same number the app uses.
+    $idleMinutes = 120;
+    try {
+        if (class_exists(\App\Core\Settings::class)) {
+            $idleMinutes = max(15, \App\Core\Settings::getInt('idle_timeout_minutes', 120));
+        }
+    } catch (\Throwable) {
+        // Settings needs the database; before it is up, the default stands.
+    }
+    $seconds = $idleMinutes * 60;
+    @ini_set('session.gc_maxlifetime', (string)$seconds);
+
+    // Our own directory for session files. On shared hosting every site writes into one
+    // shared folder, and whichever site runs the garbage collector first deletes anything
+    // older than ITS gc_maxlifetime — including ours. Keeping them here means only this
+    // installation can expire its own logins.
+    $path = BASE_PATH . '/storage/sessions';
+    if (!is_dir($path)) {
+        @mkdir($path, 0700, true);
+    }
+    if (is_dir($path) && is_writable($path)) {
+        @ini_set('session.save_path', $path);
+        // PHP's own collector only runs by chance on a request. With our own folder we
+        // can sweep it ourselves, rarely, and be certain nothing lingers for ever.
+        if (random_int(1, 200) === 1) {
+            session_cleanup($path, $seconds);
+        }
+    }
+
     session_set_cookie_params([
-        'lifetime' => 0,
+        // The cookie outlives the browser window so closing a tab by accident does not
+        // end the shift. How long the login really lasts is decided by the idle timeout
+        // above, which is checked on the server where it cannot be edited.
+        'lifetime' => $seconds,
         'path' => '/',
         'secure' => $secure,
         'httponly' => true,
@@ -282,6 +320,17 @@ function start_session(): void
     ]);
     session_name('kp_session');
     session_start();
+}
+
+/** Delete session files older than the idle timeout. Called occasionally, not every request. */
+function session_cleanup(string $path, int $seconds): void
+{
+    $cutoff = time() - $seconds - 300;   // a little grace, so nothing is cut off mid-request
+    foreach (glob($path . '/sess_*') ?: [] as $file) {
+        if (@filemtime($file) < $cutoff) {
+            @unlink($file);
+        }
+    }
 }
 
 /**
